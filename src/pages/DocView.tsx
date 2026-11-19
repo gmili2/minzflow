@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import DocSheet, { type Company, type FullDoc } from '../components/DocSheet';
 import { api, del, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { KIND, PAGE_OF_TYPE, TYPE_LABEL } from '../lib/docs';
+import { KIND, PAGE_OF_TYPE, SUPPLIER_TYPES, TYPE_LABEL } from '../lib/docs';
 import { dh, fdate, fromCents, PAY_METHODS, toCents, todayISO } from '../lib/format';
 import { Icon, Modal, Pill, Spinner, useData, useToast } from '../lib/ui';
 
@@ -26,6 +26,8 @@ export default function DocView() {
   const write = can(KIND[kind].module, 'write');
   const party = doc.client ?? doc.supplier;
   const rest = doc.totalTTC - doc.paidAmount;
+  const sup = SUPPLIER_TYPES.includes(doc.type);
+  const payable = doc.type === 'FACTURE' || doc.type === 'FA' || (doc.type === 'BC' && doc.stockApplied);
 
   const run = async (fn: () => Promise<unknown>, msg: string, go?: (r: unknown) => string | undefined) => {
     setBusy(true); setErr('');
@@ -38,14 +40,17 @@ export default function DocView() {
     } catch (e) { setErr((e as Error).message); return false; } finally { setBusy(false); }
   };
   const status = (s: string, msg: string) => run(() => post('/document/' + doc.id + '/status', { status: s }), msg);
-  const convert = (target: 'BL' | 'FACTURE') => run(
-    () => post<{ id: string; number: string }>('/document/' + doc.id + '/convert', { target }), target === 'BL' ? 'Bon de livraison créé' : 'Facture créée',
-    (r) => `/${target === 'BL' ? 'bons' : 'factures'}/${(r as { id: string }).id}`,
+  const convert = (target: 'BL' | 'FACTURE' | 'BC' | 'BR' | 'FA' | 'RF') => run(
+    () => post<{ id: string; number: string }>('/document/' + doc.id + '/convert', { target }), `${TYPE_LABEL[target]} créé${['FACTURE', 'FA'].includes(target) ? 'e' : ''}`,
+    (r) => `/${PAGE_OF_TYPE[target]}/${(r as { id: string }).id}`,
   );
   const remove = () => { if (confirm(`Supprimer définitivement ${doc.number} ?`)) run(() => del('/document/' + doc.id), `${doc.number} supprimé`, () => `/${kind}`); };
+  const cancelPurchase = () => {
+    if (confirm(`Annuler la facture d'achat ${doc.number} ?${doc.stockApplied ? ' Les articles entrés avec cette facture ressortiront du stock.' : ''}`)) run(() => post('/document/' + doc.id + '/cancel'), 'Facture d’achat annulée');
+  };
   const cancel = () => {
     if (confirm(`Annuler la facture ${doc.number} ? Un avoir sera créé${doc.source?.type === 'BL' ? '' : ' et les articles reviendront en stock'}.`)) {
-      run(() => post<{ id: string }>('/document/' + doc.id + '/cancel'), 'Facture annulée — avoir créé', (r) => `/factures/${(r as { id: string }).id}`);
+      run(() => post<{ id: string }>('/document/' + doc.id + '/cancel'), 'Facture annulée — avoir créé', (r) => `/avoirs/${(r as { id: string }).id}`);
     }
   };
   const savePay = () => {
@@ -92,15 +97,49 @@ export default function DocView() {
       if (doc.paidAmount === 0) actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/factures/${doc.id}/modifier`) });
       if (doc.paidAmount === 0) actions.push({ label: 'Annuler par avoir', icon: 'undo', run: cancel, danger: true });
     }
+    if (doc.type === 'DP') {
+      if (doc.status !== 'CONVERTI' && doc.status !== 'REFUSE') actions.push({ label: 'Transformer en bon de commande', icon: 'bag', run: () => convert('BC'), primary: true });
+      if (doc.status === 'BROUILLON') actions.push({ label: 'Marquer comme envoyée', icon: 'send', run: () => status('ENVOYE', 'Demande marquée comme envoyée') });
+      if (doc.status === 'BROUILLON' || doc.status === 'ENVOYE') {
+        actions.push({ label: 'Offre acceptée', icon: 'check', run: () => status('ACCEPTE', 'Offre acceptée') });
+        actions.push({ label: 'Offre refusée', icon: 'x', run: () => status('REFUSE', 'Offre refusée') });
+      }
+      if (doc.status === 'REFUSE') actions.push({ label: 'Rouvrir la demande', icon: 'undo', run: () => status('BROUILLON', 'Demande rouverte') });
+      if (doc.status !== 'CONVERTI') actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/demandes-prix/${doc.id}/modifier`) });
+      if (doc.status !== 'CONVERTI') actions.push({ label: 'Supprimer', icon: 'trash', run: remove, danger: true });
+    }
     if (doc.type === 'BC') {
+      const legacy = doc.stockApplied; // ancienne commande réceptionnée directement
       if (doc.status === 'BROUILLON') actions.push({ label: 'Valider la commande', icon: 'send', run: () => status('COMMANDE', 'Commande validée'), primary: true });
-      if (doc.status === 'COMMANDE') actions.push({ label: 'Réceptionner (entrée en stock)', icon: 'box', run: () => status('RECU', 'Commande réceptionnée — stock mis à jour'), primary: true });
-      if (doc.status === 'RECU' && rest > 0) actions.push({ label: 'Enregistrer un règlement', icon: 'cash', run: () => setPay({ amount: fromCents(rest), method: 'VIREMENT', date: todayISO(), reference: '' }), primary: true });
-      if (doc.status === 'RECU' && doc.paidAmount === 0) actions.push({ label: 'Annuler la réception', icon: 'undo', run: () => status('COMMANDE', 'Réception annulée — stock rétabli') });
+      if (doc.status === 'COMMANDE') {
+        actions.push({ label: 'Réceptionner (bon de réception)', icon: 'box', run: () => convert('BR'), primary: true });
+        actions.push({ label: 'Facture d’achat directe', icon: 'facture', run: () => convert('FA') });
+      }
+      if (legacy && rest > 0) actions.push({ label: 'Enregistrer un règlement', icon: 'cash', run: () => setPay({ amount: fromCents(rest), method: 'VIREMENT', date: todayISO(), reference: '' }), primary: true });
+      if (legacy && doc.paidAmount === 0) actions.push({ label: 'Annuler la réception', icon: 'undo', run: () => status('COMMANDE', 'Réception annulée — stock rétabli') });
       if (doc.status === 'BROUILLON' || doc.status === 'COMMANDE') actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/achats/${doc.id}/modifier`) });
       if (doc.status === 'BROUILLON' || doc.status === 'COMMANDE') actions.push({ label: 'Annuler la commande', icon: 'x', run: () => status('ANNULE', 'Commande annulée'), danger: true });
       if (doc.status === 'ANNULE') actions.push({ label: 'Réactiver', icon: 'undo', run: () => status('BROUILLON', 'Commande réactivée') });
       if (doc.status !== 'RECU') actions.push({ label: 'Supprimer', icon: 'trash', run: remove, danger: true });
+    }
+    if (doc.type === 'BR') {
+      if (doc.status === 'RECU') {
+        actions.push({ label: 'Saisir la facture d’achat', icon: 'facture', run: () => convert('FA'), primary: true });
+        actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/receptions/${doc.id}/modifier`) });
+        actions.push({ label: 'Annuler la réception (sortie du stock)', icon: 'x', run: () => status('ANNULE', 'Réception annulée — stock rétabli'), danger: true });
+      }
+      if (doc.status === 'ANNULE') actions.push({ label: 'Réactiver (entrée en stock)', icon: 'undo', run: () => status('RECU', 'Réception réactivée') });
+      if (doc.status !== 'FACTURE') actions.push({ label: 'Supprimer', icon: 'trash', run: remove, danger: true });
+    }
+    if (doc.type === 'FA' && doc.status !== 'ANNULEE') {
+      if (rest > 0) actions.push({ label: 'Enregistrer un règlement', icon: 'cash', run: () => setPay({ amount: fromCents(rest), method: 'VIREMENT', date: todayISO(), reference: '' }), primary: true });
+      actions.push({ label: 'Créer un bon de retour', icon: 'undo', run: () => convert('RF') });
+      if (doc.paidAmount === 0) actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/factures-achat/${doc.id}/modifier`) });
+      if (doc.paidAmount === 0) actions.push({ label: 'Annuler la facture', icon: 'x', run: cancelPurchase, danger: true });
+    }
+    if (doc.type === 'RF') {
+      actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/retours/${doc.id}/modifier`) });
+      actions.push({ label: 'Supprimer (retour en stock)', icon: 'trash', run: remove, danger: true });
     }
   }
 
@@ -108,9 +147,9 @@ export default function DocView() {
     <>
       <div className="head">
         <div>
-          <button className="link-btn" onClick={() => nav(`/${kind}`)} style={{ marginBottom: 4 }}><Icon name="left" size={16} />{doc.type === 'AVOIR' ? 'Factures' : KIND[kind].title}</button>
+          <button className="link-btn" onClick={() => nav(`/${kind}`)} style={{ marginBottom: 4 }}><Icon name="left" size={16} />{KIND[kind].title}</button>
           <h1 style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>{TYPE_LABEL[doc.type]} {doc.number} <Pill status={doc.displayStatus} /></h1>
-          <p>{party?.name} • {dh(doc.totalTTC)} TTC • {fdate(doc.date)}</p>
+          <p>{party?.name} • {dh(doc.totalTTC)} TTC • {fdate(doc.date)}{doc.warehouse && <> • Dépôt : {doc.warehouse.name}</>}</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn-ghost" onClick={() => window.open('/imprimer/' + doc.id, '_blank')}><Icon name="print" size={18} />Imprimer / PDF</button>
@@ -130,9 +169,9 @@ export default function DocView() {
               ))}
             </section>
           )}
-          {(doc.type === 'FACTURE' || doc.type === 'BC') && (
+          {payable && (
             <section className="card">
-              <h2 style={{ margin: '0 0 10px', fontSize: 17 }}>{doc.type === 'BC' ? 'Règlements' : 'Paiements'}</h2>
+              <h2 style={{ margin: '0 0 10px', fontSize: 17 }}>{sup ? 'Règlements' : 'Paiements'}</h2>
               <div className="totals">
                 <div><span>Total TTC</span><b>{dh(doc.totalTTC)}</b></div>
                 <div><span>Réglé</span><b className="pos">{dh(doc.paidAmount)}</b></div>
@@ -148,7 +187,7 @@ export default function DocView() {
           )}
           <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <h2 style={{ margin: '0 0 6px', fontSize: 17 }}>Envoyer</h2>
-            {party?.email ? <a className="btn btn-ghost btn-block" style={{ justifyContent: 'flex-start' }} href={`mailto:${party.email}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(bodyText)}`}><Icon name="mail" size={18} />{doc.type === 'FACTURE' && rest > 0 ? 'Relancer par email' : 'Envoyer par email'}</a> : <span className="muted" style={{ fontSize: 13 }}>Ajoutez l'email du {doc.type === 'BC' ? 'fournisseur' : 'client'} pour l'envoi par email.</span>}
+            {party?.email ? <a className="btn btn-ghost btn-block" style={{ justifyContent: 'flex-start' }} href={`mailto:${party.email}?subject=${encodeURIComponent(subjectLine)}&body=${encodeURIComponent(bodyText)}`}><Icon name="mail" size={18} />{doc.type === 'FACTURE' && rest > 0 ? 'Relancer par email' : 'Envoyer par email'}</a> : <span className="muted" style={{ fontSize: 13 }}>Ajoutez l'email du {sup ? 'fournisseur' : 'client'} pour l'envoi par email.</span>}
             {phone && <a className="btn btn-ghost btn-block" style={{ justifyContent: 'flex-start' }} target="_blank" rel="noreferrer" href={`https://wa.me/${phone}?text=${encodeURIComponent(bodyText)}`}><Icon name="phone" size={18} />WhatsApp</a>}
             <span className="muted" style={{ fontSize: 12.5 }}>Joignez le PDF (Imprimer → Enregistrer en PDF).</span>
           </section>
@@ -163,7 +202,7 @@ export default function DocView() {
       </div>
 
       {pay && (
-        <Modal title={doc.type === 'BC' ? 'Règlement fournisseur' : 'Enregistrer un paiement'} onClose={() => setPay(null)}
+        <Modal title={sup ? 'Règlement fournisseur' : 'Enregistrer un paiement'} onClose={() => setPay(null)}
           footer={<><button className="btn btn-ghost" onClick={() => setPay(null)}>Annuler</button><button className="btn btn-green" onClick={savePay} disabled={busy}>Enregistrer</button></>}>
           <div className="form">
             <label className="fld">Montant (DH) *<input className="inp" inputMode="decimal" autoFocus value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Reste : {dh(rest)}</span></label>

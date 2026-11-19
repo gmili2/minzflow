@@ -12,53 +12,52 @@ export default function DocList({ kind }: { kind: string }) {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const [tab, setTab] = useState(sp.get('f') ?? 'all');
-  const [avoirs, setAvoirs] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [party, setParty] = useState('');
   const [q, setQ] = useState('');
-  const seg = avoirs ? 'avoirs' : cfg.seg;
+  const seg = cfg.seg;
   const { data, error, loading } = useData(() => api<DocRow[]>(`/documents/${seg}?` + new URLSearchParams({ ...(from && { from }), ...(to && { to }) })), [seg, from, to]);
 
   const rows = data ?? [];
   const parties = useMemo(() => [...new Map(rows.filter((r) => r.party).map((r) => [r.party!.id, r.party!.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [rows]);
   const base = rows.filter((r) => (!party || r.party?.id === party) && (!q || norm(`${r.number} ${r.subject ?? ''} ${r.party?.name ?? ''}`).includes(norm(q))));
-  const tabRows = avoirs ? base : base.filter((r) => cfg.tabs.find((t) => t.id === tab)?.match(r.displayStatus) ?? true);
+  const tabRows = base.filter((r) => cfg.tabs.find((t) => t.id === tab)?.match(r.displayStatus) ?? true);
   const { slice, bar } = usePager(tabRows, 12);
-  const write = can(cfg.module, 'write');
-  const money = kind === 'factures' || kind === 'achats';
+  const write = can(cfg.module, 'write') && !!cfg.creatable;
+  const money = !!cfg.money;
+  const sup = cfg.party === 'fournisseur';
   const total = tabRows.reduce((s, r) => s + r.totalTTC, 0);
   const paid = tabRows.reduce((s, r) => s + (r.displayStatus === 'ANNULEE' ? 0 : r.paidAmount), 0);
   const pr = presets();
   const curPreset = pr.find((p) => p.from === from && p.to === to)?.id;
 
-  const exportCsv = () => downloadCsv(`${avoirs ? 'avoirs' : kind}.csv`, [
+  const exportCsv = () => downloadCsv(`${kind}.csv`, [
     ['Numéro', 'Date', cfg.party === 'client' ? 'Client' : 'Fournisseur', 'Objet', 'Total HT', 'TVA', 'Total TTC', 'Payé', 'Statut'],
     ...tabRows.map((r) => [r.number, fdate(r.date), r.party?.name ?? '', r.subject ?? '', csvMoney(r.totalHT), csvMoney(r.totalTVA), csvMoney(r.totalTTC), csvMoney(r.paidAmount), statusOf(r.displayStatus)[0]]),
   ]);
 
   return (
     <>
-      <PageHead title={avoirs ? 'Avoirs' : cfg.title} sub={avoirs ? 'Les avoirs annulent une facture (la numérotation reste continue).' : cfg.sub}>
+      <PageHead title={cfg.title} sub={cfg.sub}>
         <button className="btn btn-ghost" onClick={exportCsv} disabled={!tabRows.length}><Icon name="download" size={18} />Exporter</button>
-        {write && !avoirs && <button className="btn btn-green" onClick={() => nav(`/${kind}/nouveau`)}><Icon name="plus" size={18} />{cfg.newLabel}</button>}
+        {write && <button className="btn btn-green" onClick={() => nav(`/${kind}/nouveau`)}><Icon name="plus" size={18} />{cfg.newLabel}</button>}
       </PageHead>
 
       <div className="stats">
         <div className="stat"><span className="muted">Total {money ? 'TTC' : ''} ({tabRows.length} document{tabRows.length > 1 ? 's' : ''})</span><b>{dh(total)}</b></div>
-        {money && !avoirs && <div className="stat"><span className="muted">{kind === 'achats' ? 'Réglé' : 'Encaissé'}</span><b className="pos">{dh(paid)}</b></div>}
-        {money && !avoirs && <div className="stat"><span className="muted">Reste {kind === 'achats' ? 'à régler' : 'à encaisser'}</span><b className="warn">{dh(tabRows.filter((r) => !['ANNULEE', 'ANNULE', 'BROUILLON', 'COMMANDE'].includes(r.displayStatus)).reduce((s, r) => s + r.totalTTC - r.paidAmount, 0))}</b></div>}
+        {money && <div className="stat"><span className="muted">{sup ? 'Réglé' : 'Encaissé'}</span><b className="pos">{dh(paid)}</b></div>}
+        {money && <div className="stat"><span className="muted">Reste {sup ? 'à régler' : 'à encaisser'}</span><b className="warn">{dh(tabRows.filter((r) => !['ANNULEE', 'ANNULE', 'BROUILLON', 'COMMANDE'].includes(r.displayStatus)).reduce((s, r) => s + r.totalTTC - r.paidAmount, 0))}</b></div>}
       </div>
 
       <section className="card">
         <div className="toolbar" style={{ marginBottom: 14 }}>
           <div className="tabs" role="tablist">
-            {!avoirs && cfg.tabs.map((t) => (
+            {cfg.tabs.length > 1 && cfg.tabs.map((t) => (
               <button key={t.id} role="tab" aria-selected={tab === t.id} className={'tab' + (tab === t.id ? ' on' : '')} onClick={() => setTab(t.id)}>
                 {t.label} ({base.filter((r) => t.match(r.displayStatus)).length})
               </button>
             ))}
-            {kind === 'factures' && <button className={'tab' + (avoirs ? ' on' : '')} onClick={() => setAvoirs(!avoirs)}>{avoirs ? '← Retour aux factures' : 'Avoirs'}</button>}
           </div>
         </div>
         <div className="filters">
@@ -94,7 +93,7 @@ export default function DocList({ kind }: { kind: string }) {
                 </span>
               </div>
             ))}
-            {!tabRows.length && <div className="empty">Aucun document{rows.length ? ' pour ces filtres' : ''}.{write && !rows.length && !avoirs && <> <button className="link-btn" onClick={() => nav(`/${kind}/nouveau`)}>{cfg.newLabel}</button></>}</div>}
+            {!tabRows.length && <div className="empty">Aucun document{rows.length ? ' pour ces filtres' : ''}.{write && !rows.length && <> <button className="link-btn" onClick={() => nav(`/${kind}/nouveau`)}>{cfg.newLabel}</button></>}</div>}
           </div>
         )}
         {bar}

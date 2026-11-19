@@ -5,7 +5,7 @@ import { can } from '../common/access';
 import { type Ctx, Perm, TenantCtx, TenantUser } from '../common/decorators';
 import { addDays, fmtDH, iso, num, today } from '../common/util';
 import { PrismaService } from '../prisma.service';
-import { payStatus } from './documents.service';
+import { payStatus, PURCHASE_WHERE } from './documents.service';
 import { TreasuryService } from './finance.controller';
 
 const MOIS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
@@ -53,7 +53,7 @@ export class InsightsController {
     const date = { gte: start, lt: endExcl };
     const [invoices, orders, expenses] = await Promise.all([
       this.prisma.document.findMany({ where: { tenantId, type: 'FACTURE', status: { not: 'ANNULEE' }, date }, select: { date: true, totalHT: true, totalTVA: true, totalTTC: true, paidAmount: true, dueDate: true, type: true, status: true, clientId: true } }),
-      this.prisma.document.findMany({ where: { tenantId, type: 'BC', status: 'RECU', date }, select: { date: true, totalHT: true, totalTVA: true, totalTTC: true } }),
+      this.prisma.document.findMany({ where: { tenantId, date, ...PURCHASE_WHERE }, select: { date: true, totalHT: true, totalTVA: true, totalTTC: true } }),
       this.prisma.expense.findMany({ where: { tenantId, date }, select: { date: true, amount: true, tvaAmount: true, category: true } }),
     ]);
     const blank = () => ({ caHT: 0, caTTC: 0, tvaColl: 0, achHT: 0, achTTC: 0, tvaDed: 0, depTTC: 0, depHT: 0, paid: 0, pending: 0 });
@@ -143,7 +143,7 @@ export class InsightsController {
     const open = await this.prisma.document.findMany({ where: { tenantId: ctx.tenantId, type: 'FACTURE', status: { not: 'ANNULEE' } }, select: { totalTTC: true, paidAmount: true, dueDate: true, type: true, status: true } });
     const receivable = open.reduce((s, d) => s + d.totalTTC - d.paidAmount, 0);
     const overdue = open.filter((d) => payStatus(d) === 'EN_RETARD').reduce((s, d) => s + d.totalTTC - d.paidAmount, 0);
-    const supplierOpen = await this.prisma.document.aggregate({ where: { tenantId: ctx.tenantId, type: 'BC', status: 'RECU' }, _sum: { totalTTC: true, paidAmount: true } });
+    const supplierOpen = await this.prisma.document.aggregate({ where: { tenantId: ctx.tenantId, ...PURCHASE_WHERE }, _sum: { totalTTC: true, paidAmount: true } });
     return {
       data: {
         from, to, periode: from === to ? monthLabel(from, true) : `${monthLabel(from, true)} – ${monthLabel(to, true)}`,
@@ -190,11 +190,11 @@ export class InsightsController {
       can(ctx.role, 'fournisseurs', 'read') ? this.prisma.supplier.findMany({ where: { tenantId: tid, name: { contains: s } }, take: 4 }) : [],
       can(ctx.role, 'stocks', 'read') ? this.prisma.product.findMany({ where: { tenantId: tid, OR: [{ name: { contains: s } }, { ref: { contains: s } }] }, take: 4 }) : [],
       this.prisma.document.findMany({
-        where: { tenantId: tid, OR: [{ number: { contains: s } }, { subject: { contains: s } }, { client: { name: { contains: s } } }] },
+        where: { tenantId: tid, OR: [{ number: { contains: s } }, { subject: { contains: s } }, { client: { name: { contains: s } } }, { supplier: { name: { contains: s } } }] },
         include: { client: { select: { name: true } }, supplier: { select: { name: true } } }, orderBy: { date: 'desc' }, take: 8,
       }),
     ]);
-    const MOD = { DEVIS: 'devis', BL: 'bons', FACTURE: 'factures', AVOIR: 'factures', BC: 'achats' } as const;
+    const MOD = { DEVIS: 'devis', BL: 'bons', FACTURE: 'factures', AVOIR: 'factures', BC: 'achats', DP: 'achats', BR: 'achats', FA: 'achats', RF: 'achats' } as const;
     return {
       data: [
         ...clients.map((c) => ({ kind: 'client', id: c.id, title: c.name, sub: [c.city, c.phone].filter(Boolean).join(' • '), page: 'clients' })),

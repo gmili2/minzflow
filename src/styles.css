@@ -294,3 +294,47 @@ textarea{font-family:inherit}
 .stat{border-top:3px solid var(--brand)}
 .bar-fill{background:var(--brand)}
 .act-ic{color:var(--brand)}
+
+/* ───── Document A4 (modèle « facture classique ») ───── */
+.sheet.fx{position:relative;border-radius:4px;padding:26px 30px 18px;display:flex;flex-direction:column;gap:16px;min-height:1120px;font-size:12.5px;color:#111;font-family:'DejaVu Sans',Verdana,Arial,sans-serif;overflow:hidden}
+.fx-watermark{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:72%;opacity:.07;pointer-events:none;z-index:0}
+.fx>*{position:relative;z-index:1}
+.fx-top{display:flex;justify-content:space-between;align-items:flex-start;min-height:70px}
+.fx-logo{max-height:84px;max-width:260px;object-fit:contain}
+.fx-name{font-size:24px;font-weight:800}
+.fx-id{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.fx-kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px;font-weight:700;line-height:1.45}
+.fx-kv>span{font-weight:700}
+.fx-boxes{display:grid;grid-template-columns:1fr 1fr;border:1px solid #E3E6EA}
+.fx-boxes>div{padding:10px 8px 14px;display:flex;flex-direction:column;gap:5px}
+.fx-boxes>div+div{border-left:1px solid #E3E6EA}
+.fx-boxes .fx-kv{grid-template-columns:118px minmax(0,1fr)}
+.fx-boxes .fx-kv>span{font-weight:700}
+.fx-box-h{text-align:center;font-weight:800;text-decoration:underline;margin-bottom:6px}
+.fx-table{border:1px solid #B9BEE0}
+.fx-tr{display:grid;align-items:start}
+.fx-tr>span{padding:7px 6px;border-left:1px solid var(--fx-line,#C9CCE8);word-break:break-word}
+.fx-tr>span:first-child{border-left:0}
+.fx-th{color:#fff;font-weight:800;font-size:11.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fx-th>span{border-left-color:rgba(255,255,255,.35);padding:10px 3px;white-space:nowrap;font-size:10.5px;word-break:normal}
+.fx-body{display:flex;flex-direction:column;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fx-fill{flex:1;min-height:120px;align-items:stretch}
+.fx-des{white-space:pre-line;line-height:1.55}
+.fx-ref{color:#6B7280;font-size:11px}
+.fx .c{text-align:center}.fx .r{text-align:right}
+.fx-tot{margin-left:auto;display:flex;flex-direction:column;gap:2px;min-width:280px;margin-top:-16px}
+.fx-tot>div{display:grid;grid-template-columns:1fr 110px;color:#fff;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fx-tot>div>span{padding:9px 8px;text-align:right}
+.fx-tot>div>span+span{border-left:2px solid #fff}
+.fx-words{display:flex;gap:40px;flex-wrap:wrap;margin:6px 0 0;font-weight:700}
+.fx-words b{font-weight:800}
+.fx-small{font-size:11.5px;color:#374151}
+.fx-sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:20px}
+.fx-sign>div{border-top:1px solid #9CA3AF;padding-top:8px;font-size:12px}
+.fx-foot{margin-top:auto;padding-top:20px}
+.fx-company{border:2px solid;border-radius:12px;padding:10px 16px;display:grid;grid-template-columns:1.1fr 1fr;gap:20px;font-family:'Times New Roman',Times,serif;font-size:12.5px;line-height:1.4}
+.fx-grid{display:grid;grid-template-columns:repeat(2,auto);justify-content:start;column-gap:22px}
+.fx-pg{display:flex;justify-content:space-between;margin-top:8px;font-size:11.5px}
+@media (max-width:700px){.sheet.fx{min-height:0;padding:18px 14px}.fx-boxes,.fx-company{grid-template-columns:1fr}.fx-boxes>div+div{border-left:0;border-top:1px solid #E3E6EA}.fx-table{overflow-x:auto}.fx-tr{min-width:640px}.fx-tot{min-width:0;width:100%}}
+@media print{.sheet.fx{min-height:270mm;padding:0}.fx-table{break-inside:auto}.fx-tr{break-inside:avoid}}
+.fx-company>div+div .fx-grid{grid-template-columns:auto}

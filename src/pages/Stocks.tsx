@@ -5,10 +5,9 @@ import { useAuth } from '../lib/auth';
 import { csvMoney, downloadCsv } from '../lib/docs';
 import { dh, fromCents, norm, qtyFmt, toCents } from '../lib/format';
 import { Icon, Modal, PageHead, Pill, Spinner, useData, usePager, useToast } from '../lib/ui';
-import type { Product } from './DocEdit';
+import type { Product, Warehouse } from './DocEdit';
 
 type P = Product & { category: string | null; alertThreshold: number };
-type Move = { id: string; date: string; kind: string; qty: number; reason: string; product: { ref: string; name: string; unit: string } };
 const CATS = ['Informatique', 'Réseau', 'Logiciel', 'Fournitures', 'Électricité', 'Marchandises', 'Matières premières', 'Prestation'];
 const UNITS = ['u', 'kg', 'g', 'L', 'm', 'm²', 'm³', 'boîte', 'carton', 'paquet', 'jour', 'heure', 'forfait'];
 
@@ -60,16 +59,19 @@ function ProductModal({ initial, onClose, onSaved, onDeleted }: { initial?: P; o
   );
 }
 
-function AdjustModal({ p, onClose, onSaved }: { p: P; onClose: () => void; onSaved: () => void }) {
+function AdjustModal({ p, warehouses, onClose, onSaved }: { p: P; warehouses: Warehouse[]; onClose: () => void; onSaved: () => void }) {
   const [mode, setMode] = useState<'IN' | 'OUT' | 'SET'>('IN');
+  const [warehouseId, setWarehouseId] = useState(warehouses.find((w) => w.isDefault)?.id ?? '');
+  const levels = useData(() => api<{ levels: { warehouse: { id: string }; qty: number }[] }>('/stock/product/' + p.id), [p.id]);
+  const here = levels.data?.levels.find((l) => l.warehouse.id === warehouseId)?.qty ?? 0;
   const [qty, setQty] = useState('');
   const [reason, setReason] = useState('');
   const [err, setErr] = useState('');
   const q = Number(qty.replace(',', '.'));
-  const after = mode === 'SET' ? q : mode === 'IN' ? p.stock + q : p.stock - q;
+  const after = mode === 'SET' ? q : mode === 'IN' ? here + q : here - q;
   const save = async () => {
     if (!(q >= 0) || qty === '') return setErr('Quantité invalide');
-    try { await post(`/products/${p.id}/adjust`, { mode, qty: q, reason }); onSaved(); } catch (e) { setErr((e as Error).message); }
+    try { await post(`/products/${p.id}/adjust`, { mode, qty: q, reason, warehouseId: warehouseId || null }); onSaved(); } catch (e) { setErr((e as Error).message); }
   };
   return (
     <Modal title={`Ajuster le stock — ${p.name}`} onClose={onClose}
@@ -79,8 +81,9 @@ function AdjustModal({ p, onClose, onSaved }: { p: P; onClose: () => void; onSav
         <div className="fld full">Opération<div className="chips">
           {([['IN', 'Entrée'], ['OUT', 'Sortie'], ['SET', 'Inventaire (stock constaté)']] as const).map(([k, l]) => <button key={k} type="button" className={'chip' + (mode === k ? ' on' : '')} onClick={() => setMode(k)}>{l}</button>)}
         </div></div>
+        {warehouses.length > 1 && <label className="fld full">Dépôt<select className="inp" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}{w.isDefault ? ' (par défaut)' : ''}</option>)}</select></label>}
         <label className="fld">{mode === 'SET' ? 'Stock constaté' : 'Quantité'} ({p.unit})<input className="inp" inputMode="decimal" autoFocus value={qty} onChange={(e) => setQty(e.target.value)} /></label>
-        <div className="fld">Stock après<b style={{ fontSize: 20, paddingTop: 8 }} className={after < 0 ? 'neg' : ''}>{Number.isFinite(after) ? qtyFmt(after) : '—'} {p.unit}</b><span className="muted" style={{ fontWeight: 500 }}>Actuel : {qtyFmt(p.stock)}</span></div>
+        <div className="fld">Stock après<b style={{ fontSize: 20, paddingTop: 8 }} className={after < 0 ? 'neg' : ''}>{Number.isFinite(after) ? qtyFmt(after) : '—'} {p.unit}</b><span className="muted" style={{ fontWeight: 500 }}>Actuel{warehouses.length > 1 ? ' dans ce dépôt' : ''} : {qtyFmt(here)}</span></div>
         <label className="fld full">Motif *<input className="inp" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex. Casse, inventaire annuel, retour fournisseur…" /></label>
       </div>
     </Modal>
@@ -91,14 +94,13 @@ export default function Stocks() {
   const { can } = useAuth();
   const notify = useToast();
   const [sp, setSp] = useSearchParams();
-  const [view, setView] = useState<'articles' | 'moves'>('articles');
   const [filter, setFilter] = useState('Tous');
   const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<P | 'new' | null>(null);
   const [adjust, setAdjust] = useState<P | null>(null);
   const { data, error, loading, reload } = useData(() => api<P[]>('/products'));
-  const moves = useData(() => (view === 'moves' ? api<Move[]>('/stock/movements') : Promise.resolve([] as Move[])), [view, data]);
+  const ws = useData(() => api<Warehouse[]>('/warehouses').catch(() => [] as Warehouse[]));
   const write = can('stocks', 'write');
 
   useEffect(() => {
@@ -118,7 +120,7 @@ export default function Stocks() {
 
   return (
     <>
-      <PageHead title="Stocks" sub="Catalogue d'articles et de prestations, niveaux de stock et mouvements.">
+      <PageHead title="Liste des articles" sub="Catalogue d'articles et de prestations, niveaux de stock (tous dépôts) et prix.">
         <button className="btn btn-ghost" disabled={!rows.length} onClick={() => downloadCsv('stock.csv', [
           ['Réf.', 'Désignation', 'Catégorie', 'Unité', 'Stock', 'Seuil', 'Prix achat HT', 'Prix vente HT', 'TVA', 'Valeur stock'],
           ...rows.map((p) => [p.ref, p.name, p.category ?? '', p.unit, p.isService ? '' : String(p.stock).replace('.', ','), p.isService ? '' : p.alertThreshold, csvMoney(p.purchasePrice), csvMoney(p.salePrice), p.tvaRate + ' %', csvMoney(Math.max(0, p.stock) * p.purchasePrice)]),
@@ -132,13 +134,7 @@ export default function Stocks() {
         <div className="stat"><span className="muted">Ruptures</span><b className="neg">{goods.filter((p) => p.stock <= 0).length}</b></div>
       </div>
       <section className="card">
-        <div className="toolbar" style={{ marginBottom: 14 }}>
-          <div className="tabs">
-            <button className={'tab' + (view === 'articles' ? ' on' : '')} onClick={() => setView('articles')}>Articles</button>
-            <button className={'tab' + (view === 'moves' ? ' on' : '')} onClick={() => setView('moves')}>Mouvements</button>
-          </div>
-        </div>
-        {view === 'articles' ? (
+        {(
           <>
             <div className="filters">
               <div className="fld">Filtre<div className="chips">{['Tous', 'Alertes', 'Ruptures', 'Prestations', 'Inactifs'].map((f) => <button key={f} className={'chip' + (filter === f ? ' on' : '')} onClick={() => setFilter(f)}>{f}</button>)}</div></div>
@@ -166,26 +162,12 @@ export default function Stocks() {
             )}
             {bar}
           </>
-        ) : moves.loading ? <Spinner /> : (
-          <div className="tbl">
-            <div className="tr th" style={{ gridTemplateColumns: '1.1fr 2fr .8fr 1fr 2fr' }}><span>Date</span><span>Article</span><span>Type</span><span className="num">Quantité</span><span>Motif</span></div>
-            {(moves.data ?? []).map((m) => (
-              <div key={m.id} className="tr" style={{ gridTemplateColumns: '1.1fr 2fr .8fr 1fr 2fr' }}>
-                <span>{new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
-                <span><b>{m.product.name}</b> <span className="muted">{m.product.ref}</span></span>
-                <span><Pill label={m.kind === 'IN' ? 'Entrée' : m.kind === 'OUT' ? 'Sortie' : 'Inventaire'} cls={m.kind === 'IN' ? 'p-green' : m.kind === 'OUT' ? 'p-orange' : 'p-blue'} /></span>
-                <span className={'num ' + (m.qty < 0 ? 'neg' : 'pos')}>{m.qty > 0 ? '+' : ''}{qtyFmt(m.qty)} {m.product.unit}</span>
-                <span className="muted">{m.reason}</span>
-              </div>
-            ))}
-            {!moves.data?.length && <div className="empty">Aucun mouvement.</div>}
-          </div>
         )}
       </section>
       {edit && (
         <ProductModal initial={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); notify('Article enregistré'); reload(); }} onDeleted={(m) => { setEdit(null); notify(m); reload(); }} />
       )}
-      {adjust && <AdjustModal p={adjust} onClose={() => setAdjust(null)} onSaved={() => { setAdjust(null); notify('Stock ajusté'); reload(); }} />}
+      {adjust && <AdjustModal p={adjust} warehouses={ws.data ?? []} onClose={() => setAdjust(null)} onSaved={() => { setAdjust(null); notify('Stock ajusté'); reload(); }} />}
     </>
   );
 }

@@ -26,6 +26,10 @@ enum DocType {
   FACTURE
   AVOIR
   BC
+  DP
+  BR
+  FA
+  RF
 }
 
 enum PayMethod {
@@ -76,17 +80,20 @@ model Tenant {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  users      User[]
-  clients    Client[]
-  suppliers  Supplier[]
-  products   Product[]
-  documents  Document[]
-  payments   Payment[]
-  expenses   Expense[]
-  cashOps    CashOp[]
-  movements  StockMovement[]
-  activities Activity[]
-  counters   Counter[]
+  users             User[]
+  clients           Client[]
+  suppliers         Supplier[]
+  products          Product[]
+  documents         Document[]
+  payments          Payment[]
+  expenses          Expense[]
+  cashOps           CashOp[]
+  movements         StockMovement[]
+  activities        Activity[]
+  counters          Counter[]
+  warehouses        Warehouse[]
+  vouchers          StockVoucher[]
+  expenseCategories ExpenseCategory[]
 
   @@map("tenants")
 }
@@ -181,24 +188,26 @@ model Supplier {
 }
 
 model Product {
-  id             String          @id @default(cuid())
+  id             String             @id @default(cuid())
   tenantId       String
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  ref            String          @db.VarChar(40)
-  name           String          @db.VarChar(200)
-  category       String?         @db.VarChar(80)
-  unit           String          @default("u") @db.VarChar(12)
-  isService      Boolean         @default(false)
-  stock          Decimal         @default(0) @db.Decimal(12, 3)
-  alertThreshold Decimal         @default(0) @db.Decimal(12, 3)
-  purchasePrice  Int             @default(0)
-  salePrice      Int             @default(0)
-  tvaRate        Int             @default(20)
-  active         Boolean         @default(true)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ref            String             @db.VarChar(40)
+  name           String             @db.VarChar(200)
+  category       String?            @db.VarChar(80)
+  unit           String             @default("u") @db.VarChar(12)
+  isService      Boolean            @default(false)
+  stock          Decimal            @default(0) @db.Decimal(12, 3)
+  alertThreshold Decimal            @default(0) @db.Decimal(12, 3)
+  purchasePrice  Int                @default(0)
+  salePrice      Int                @default(0)
+  tvaRate        Int                @default(20)
+  active         Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
   lines          DocumentLine[]
   movements      StockMovement[]
+  levels         ProductStock[]
+  voucherLines   StockVoucherLine[]
 
   @@unique([tenantId, ref])
   @@index([tenantId, name])
@@ -219,12 +228,14 @@ model Document {
   supplierId   String?
   supplier     Supplier?      @relation(fields: [supplierId], references: [id])
   subject      String?        @db.VarChar(200)
+  reference    String?        @db.VarChar(80)
   notes        String?        @db.Text
   totalHT      Int            @default(0)
   totalTVA     Int            @default(0)
   totalTTC     Int            @default(0)
   paidAmount   Int            @default(0)
   stockApplied Boolean        @default(false)
+  warehouseId  String?
   sourceId     String?
   createdById  String?
   createdAt    DateTime       @default(now())
@@ -278,19 +289,19 @@ model Payment {
 }
 
 model Expense {
-  id         String     @id @default(cuid())
+  id         String    @id @default(cuid())
   tenantId   String
-  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  date       DateTime   @db.Date
-  label      String     @db.VarChar(200)
-  category   String     @db.VarChar(60)
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date       DateTime  @db.Date
+  label      String    @db.VarChar(200)
+  category   String    @db.VarChar(60)
   amount     Int
-  tvaAmount  Int        @default(0)
+  tvaAmount  Int       @default(0)
   supplierId String?
-  supplier   Supplier?  @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  method     PayMethod  @default(ESPECES)
-  reference  String?    @db.VarChar(80)
-  createdAt  DateTime   @default(now())
+  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  method     PayMethod @default(ESPECES)
+  reference  String?   @db.VarChar(80)
+  createdAt  DateTime  @default(now())
 
   @@index([tenantId, date])
   @@map("expenses")
@@ -312,20 +323,24 @@ model CashOp {
 }
 
 model StockMovement {
-  id         String   @id @default(cuid())
-  tenantId   String
-  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  productId  String
-  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  date       DateTime @default(now())
-  kind       MoveKind
-  qty        Decimal  @db.Decimal(12, 3)
-  reason     String   @db.VarChar(200)
-  documentId String?
-  userId     String?
+  id          String     @id @default(cuid())
+  tenantId    String
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  date        DateTime   @default(now())
+  kind        MoveKind
+  qty         Decimal    @db.Decimal(12, 3)
+  reason      String     @db.VarChar(200)
+  documentId  String?
+  voucherId   String?
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  userId      String?
 
   @@index([tenantId, date])
   @@index([productId, date])
+  @@index([warehouseId])
   @@map("stock_movements")
 }
 
@@ -341,4 +356,78 @@ model Activity {
 
   @@index([tenantId, createdAt])
   @@map("activities")
+}
+
+/// Dépôt (magasin, entrepôt). Un dépôt par défaut par entreprise reçoit les mouvements sans dépôt précisé.
+model Warehouse {
+  id        String          @id @default(cuid())
+  tenantId  String
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String          @db.VarChar(120)
+  city      String?         @db.VarChar(80)
+  address   String?         @db.VarChar(255)
+  isDefault Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  levels    ProductStock[]
+  movements StockMovement[]
+
+  @@unique([tenantId, name])
+  @@map("warehouses")
+}
+
+/// Quantité d'un article dans un dépôt (Product.stock = somme des dépôts).
+model ProductStock {
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouseId String
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  qty         Decimal   @default(0) @db.Decimal(12, 3)
+
+  @@id([productId, warehouseId])
+  @@index([warehouseId])
+  @@map("product_stocks")
+}
+
+/// Bon de stock : entrée (BE), sortie (BS), transfert entre dépôts (BT) ou inventaire (INV).
+model StockVoucher {
+  id            String             @id @default(cuid())
+  tenantId      String
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type          String             @db.VarChar(12)
+  number        String             @db.VarChar(30)
+  date          DateTime           @db.Date
+  warehouseId   String
+  toWarehouseId String?
+  note          String?            @db.VarChar(255)
+  userId        String?
+  createdAt     DateTime           @default(now())
+  lines         StockVoucherLine[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, type, date])
+  @@map("stock_vouchers")
+}
+
+model StockVoucherLine {
+  id        String       @id @default(cuid())
+  voucherId String
+  voucher   StockVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  qty       Decimal      @db.Decimal(12, 3)
+  before    Decimal?     @db.Decimal(12, 3)
+  delta     Decimal      @db.Decimal(12, 3)
+
+  @@index([voucherId])
+  @@map("stock_voucher_lines")
+}
+
+model ExpenseCategory {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name     String @db.VarChar(60)
+
+  @@unique([tenantId, name])
+  @@map("expense_categories")
 }

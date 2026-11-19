@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, del, patch, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { csvMoney, downloadCsv, presets } from '../lib/docs';
@@ -6,7 +7,6 @@ import { dh, fdate, fromCents, norm, PAY_METHODS, toCents, todayISO } from '../l
 import { Icon, Modal, PageHead, Pill, Spinner, useData, usePager, useToast } from '../lib/ui';
 
 type E = { id: string; date: string; label: string; category: string; amount: number; tvaAmount: number; supplierId: string | null; supplier: { id: string; name: string } | null; method: string; reference: string | null };
-const CATS = ['Achats', 'Loyer', 'Salaires', 'Services', 'Transport', 'Énergie', 'Télécom', 'Impôts et taxes', 'Banque', 'Marketing', 'Autres'];
 const CLS = ['p-blue', 'p-green', 'p-purple', 'p-orange', 'p-red', 'p-gray'];
 const catCls = (c: string) => CLS[Math.abs([...c].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % CLS.length];
 
@@ -15,11 +15,14 @@ export default function Expenses() {
   const notify = useToast();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [cat, setCat] = useState('');
+  const [sp] = useSearchParams();
+  const [cat, setCat] = useState(sp.get('cat') ?? '');
   const [q, setQ] = useState('');
   const [form, setForm] = useState<{ id?: string; label: string; category: string; amount: string; tva: string; supplierId: string; method: string; date: string; reference: string } | null>(null);
   const [err, setErr] = useState('');
   const { data, error, loading, reload } = useData(() => api<E[]>('/expenses?' + new URLSearchParams({ ...(from && { from }), ...(to && { to }) })), [from, to]);
+  const catsData = useData(() => api<{ name: string }[]>('/expense-categories'));
+  const CATS = (catsData.data ?? []).map((c) => c.name);
   const sup = useData(() => (can('fournisseurs') ? api<{ id: string; name: string }[]>('/suppliers') : Promise.resolve([])));
   const rows = (data ?? []).filter((e) => (!cat || e.category === cat) && (!q || norm(`${e.label} ${e.supplier?.name ?? ''} ${e.reference ?? ''}`).includes(norm(q))));
   const { slice, bar } = usePager(rows, 15);
@@ -50,7 +53,7 @@ export default function Expenses() {
           ['Date', 'Libellé', 'Catégorie', 'Fournisseur', 'Mode', 'Référence', 'Montant TTC', 'dont TVA'],
           ...rows.map((e) => [fdate(e.date), e.label, e.category, e.supplier?.name ?? '', PAY_METHODS[e.method], e.reference ?? '', csvMoney(e.amount), csvMoney(e.tvaAmount)]),
         ])}><Icon name="download" size={18} />Exporter</button>
-        {write && <button className="btn btn-green" onClick={() => { setErr(''); setForm({ label: '', category: 'Services', amount: '', tva: '', supplierId: '', method: 'ESPECES', date: todayISO(), reference: '' }); }}><Icon name="plus" size={18} />Nouvelle dépense</button>}
+        {write && <button className="btn btn-green" onClick={() => { setErr(''); setForm({ label: '', category: CATS.includes('Services') ? 'Services' : CATS[0] ?? 'Autres', amount: '', tva: '', supplierId: '', method: 'ESPECES', date: todayISO(), reference: '' }); }}><Icon name="plus" size={18} />Nouvelle dépense</button>}
       </PageHead>
       <div className="stats">
         <div className="stat"><span className="muted">Total ({rows.length})</span><b>{dh(rows.reduce((s, e) => s + e.amount, 0))}</b></div>
@@ -89,7 +92,7 @@ export default function Expenses() {
           {err && <div className="err" style={{ marginBottom: 12 }}>{err}</div>}
           <div className="form">
             <label className="fld full">Libellé *<input className="inp" autoFocus value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} /></label>
-            <label className="fld">Catégorie<input className="inp" list="exp-cats" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /><datalist id="exp-cats">{CATS.map((c) => <option key={c} value={c} />)}</datalist></label>
+            <label className="fld">Catégorie<select className="inp" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{[...new Set([...CATS, form.category].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}</select></label>
             <label className="fld">Date<input className="inp" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
             <label className="fld">Montant TTC (DH) *<input className="inp" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
             <label className="fld">dont TVA (DH)<div style={{ display: 'flex', gap: 6 }}><input className="inp" inputMode="decimal" value={form.tva} onChange={(e) => setForm({ ...form, tva: e.target.value })} /><button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm({ ...form, tva: tvaFrom(form.amount, 20) })} title="Calculer la TVA à 20 %">20 %</button></div></label>

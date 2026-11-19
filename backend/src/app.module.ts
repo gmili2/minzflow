@@ -14,8 +14,11 @@ import { DocumentsController } from './erp/documents.controller';
 import { DocumentsService } from './erp/documents.service';
 import { FinanceController, TreasuryService } from './erp/finance.controller';
 import { InsightsController } from './erp/insights.controller';
+import { CreditsController, ExpenseCategoriesController } from './erp/credits.controller';
 import { ClientsController, SuppliersController } from './erp/parties.controller';
 import { ProductsController } from './erp/products.controller';
+import { StockController } from './erp/stock.controller';
+import { StockService } from './erp/stock.service';
 import { TeamController } from './erp/team.controller';
 import { PrismaModule, PrismaService } from './prisma.service';
 import { SuperController } from './super/super.controller';
@@ -51,10 +54,10 @@ class HealthController {
   ],
   controllers: [
     HealthController, AuthController, SuperController, DocumentsController, ClientsController, SuppliersController,
-    ProductsController, FinanceController, InsightsController, TeamController,
+    ProductsController, StockController, FinanceController, InsightsController, TeamController, ExpenseCategoriesController, CreditsController,
   ],
   providers: [
-    AuthService, DocumentsService, TreasuryService,
+    AuthService, DocumentsService, TreasuryService, StockService,
     // Ordre : limitation de débit, authentification, puis entreprise + droits (relus en base).
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },

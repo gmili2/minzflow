@@ -6,6 +6,7 @@ import { bad, notFound } from '../common/http';
 import { num } from '../common/util';
 import { PrismaService } from '../prisma.service';
 import { ActivityService } from './activity.service';
+import { StockService } from './stock.service';
 
 const trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
@@ -21,12 +22,14 @@ class ProductDto {
   @IsOptional() @IsInt() @Min(0) salePrice?: number;
   @IsOptional() @IsIn([0, 7, 10, 14, 20]) tvaRate?: number;
   @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsString() warehouseId?: string | null;
 }
 
 class AdjustDto {
   @IsIn(['IN', 'OUT', 'SET']) mode: 'IN' | 'OUT' | 'SET';
   @IsNumber({ maxDecimalPlaces: 3 }) @Min(0) @Max(10_000_000) qty: number;
   @trim() @IsString() @MinLength(2, { message: 'Indiquez le motif' }) @MaxLength(200) reason: string;
+  @IsOptional() @IsString() warehouseId?: string | null;
 }
 
 class ListQuery { @IsOptional() @IsString() @MaxLength(100) q?: string; @IsOptional() @IsString() productId?: string; }
@@ -35,7 +38,7 @@ const out = <T extends { stock: unknown; alertThreshold: unknown }>(p: T) => ({ 
 
 @Controller()
 export class ProductsController {
-  constructor(private prisma: PrismaService, private activity: ActivityService) {}
+  constructor(private prisma: PrismaService, private activity: ActivityService, private stockSvc: StockService) {}
 
   /** Catalogue : lisible par tout module qui saisit des lignes (devis, factures, achats…). */
   @Perm('dashboard') @Get('products')
@@ -49,12 +52,12 @@ export class ProductsController {
 
   @Perm('stocks', 'write') @Post('products')
   async create(@TenantCtx() ctx: Ctx, @Body() dto: ProductDto) {
-    const { stock = 0, ...data } = dto;
+    const { stock = 0, warehouseId, ...data } = dto;
     const ref = data.ref || (await this.nextRef(ctx.tenantId));
     const p = await this.prisma.$transaction(async (t) => {
-      const p = await t.product.create({ data: { ...data, ref, unit: data.unit || 'u', tenantId: ctx.tenantId, stock: data.isService ? 0 : stock } });
-      if (stock > 0 && !data.isService) await t.stockMovement.create({ data: { tenantId: ctx.tenantId, productId: p.id, kind: 'IN', qty: stock, reason: 'Stock initial', userId: ctx.userId } });
-      return p;
+      const p = await t.product.create({ data: { ...data, ref, unit: data.unit || 'u', tenantId: ctx.tenantId, stock: 0 } });
+      if (stock > 0 && !data.isService) await this.stockSvc.move(t, ctx, { productId: p.id, warehouseId, delta: stock, kind: 'IN', reason: 'Stock initial' });
+      return t.product.findUniqueOrThrow({ where: { id: p.id } });
     });
     await this.activity.log(ctx, 'stock', 'Article ajouté au catalogue', `${p.ref} • ${p.name}`);
     return { data: out(p) };
@@ -63,7 +66,7 @@ export class ProductsController {
   /** Le stock ne se modifie pas ici : passer par un ajustement (tracé) ou par les documents. */
   @Perm('stocks', 'write') @Patch('products/:id')
   async update(@TenantCtx() ctx: Ctx, @Param('id') id: string, @Body() dto: ProductDto) {
-    const { stock: _s, ...data } = dto;
+    const { stock: _s, warehouseId: _w, ...data } = dto;
     if (data.ref === '') throw bad('Référence obligatoire');
     const { count } = await this.prisma.product.updateMany({ where: { id, tenantId: ctx.tenantId }, data });
     if (!count) throw notFound('Article introuvable');
@@ -86,22 +89,13 @@ export class ProductsController {
       const p = await t.product.findFirst({ where: { id, tenantId: ctx.tenantId } });
       if (!p) throw notFound('Article introuvable');
       if (p.isService) throw bad('Une prestation n\'a pas de stock');
-      const delta = dto.mode === 'SET' ? dto.qty - num(p.stock) : dto.mode === 'IN' ? dto.qty : -dto.qty;
-      if (delta === 0) return p;
-      await t.stockMovement.create({ data: { tenantId: ctx.tenantId, productId: p.id, kind: dto.mode === 'SET' ? 'ADJUST' : dto.mode, qty: delta, reason: dto.reason, userId: ctx.userId } });
-      return t.product.update({ where: { id: p.id }, data: { stock: { increment: delta } } });
+      const w = await this.stockSvc.warehouse(t, ctx.tenantId, dto.warehouseId);
+      const delta = dto.mode === 'SET' ? dto.qty - (await this.stockSvc.level(t, p.id, w.id)) : dto.mode === 'IN' ? dto.qty : -dto.qty;
+      if (delta !== 0) await this.stockSvc.move(t, ctx, { productId: p.id, warehouseId: w.id, delta, kind: dto.mode === 'SET' ? 'ADJUST' : dto.mode, reason: dto.reason });
+      return t.product.findUniqueOrThrow({ where: { id: p.id } });
     });
     await this.activity.log(ctx, 'stock', 'Stock ajusté', `${p.ref} • ${dto.reason}`);
     return { data: out(p) };
-  }
-
-  @Perm('stocks') @Get('stock/movements')
-  async movements(@TenantCtx() ctx: Ctx, @Query() { productId }: ListQuery) {
-    const rows = await this.prisma.stockMovement.findMany({
-      where: { tenantId: ctx.tenantId, ...(productId && { productId }) },
-      orderBy: { date: 'desc' }, take: 300, include: { product: { select: { ref: true, name: true, unit: true } } },
-    });
-    return { data: rows.map((m) => ({ ...m, qty: num(m.qty) })) };
   }
 
   private async nextRef(tenantId: string) {

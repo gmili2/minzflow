@@ -9,7 +9,7 @@ import { PartyModal, type PartyRow } from './Parties';
 
 type Detail = PartyRow & {
   invoiced?: number; paid?: number;
-  documents: { id: string; type: string; number: string; date: string; dueDate?: string | null; totalTTC: number; paidAmount: number; displayStatus: string; subject: string | null }[];
+  documents: { id: string; type: string; number: string; date: string; dueDate?: string | null; totalTTC: number; paidAmount: number; displayStatus: string; subject: string | null; stockApplied?: boolean }[];
   expenses?: { id: string; date: string; label: string; amount: number; method: string }[];
 };
 
@@ -24,7 +24,8 @@ export default function PartyView({ kind }: { kind: 'clients' | 'fournisseurs' }
   if (loading && !p) return <Spinner />;
   if (error || !p) return <div className="err">{error || 'Introuvable'}</div>;
   const write = can(kind, 'write');
-  const invoices = p.documents.filter((d) => d.type === (sup ? 'BC' : 'FACTURE') && !['ANNULEE', 'ANNULE'].includes(d.displayStatus));
+  // Fournisseur : factures d'achat (et anciennes commandes réceptionnées et réglées directement).
+  const invoices = p.documents.filter((d) => (sup ? d.type === 'FA' || (d.type === 'BC' && !!d.stockApplied) : d.type === 'FACTURE') && !['ANNULEE', 'ANNULE'].includes(d.displayStatus));
   const total = invoices.reduce((s, d) => s + d.totalTTC, 0);
   const paid = invoices.reduce((s, d) => s + d.paidAmount, 0);
   const remove = async () => {
@@ -62,7 +63,7 @@ export default function PartyView({ kind }: { kind: 'clients' | 'fournisseurs' }
               <div key={d.id} className="tr clickable" style={{ gridTemplateColumns: '1.3fr 1.1fr 1fr 1fr 1fr' }} onClick={() => nav(`/${PAGE_OF_TYPE[d.type]}/${d.id}`)}>
                 <span><b>{d.number}</b><br /><span className="muted" style={{ fontSize: 12 }}>{TYPE_LABEL[d.type]}</span></span>
                 <span>{fdate(d.date)}</span><span className="num">{dh(d.totalTTC)}</span>
-                <span className="num">{['FACTURE', 'BC'].includes(d.type) && !['ANNULEE', 'ANNULE'].includes(d.displayStatus) ? dh(d.totalTTC - d.paidAmount) : '—'}</span>
+                <span className="num">{['FACTURE', 'FA'].includes(d.type) && !['ANNULEE', 'ANNULE'].includes(d.displayStatus) ? dh(d.totalTTC - d.paidAmount) : '—'}</span>
                 <span><Pill status={d.displayStatus} /></span>
               </div>
             ))}

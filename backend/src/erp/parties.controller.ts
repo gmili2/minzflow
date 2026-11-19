@@ -6,7 +6,7 @@ import { bad, notFound } from '../common/http';
 import { iso } from '../common/util';
 import { PrismaService } from '../prisma.service';
 import { ActivityService } from './activity.service';
-import { payStatus } from './documents.service';
+import { payStatus, PURCHASE_WHERE } from './documents.service';
 
 const emptyToNull = () => Transform(({ value }) => (typeof value === 'string' ? (value.trim() || null) : value));
 
@@ -98,7 +98,7 @@ export class SuppliersController {
       where: { tenantId: ctx.tenantId, ...(q && { OR: [{ name: { contains: q } }, { category: { contains: q } }, { email: { contains: q } }] }) },
       orderBy: { name: 'asc' },
     });
-    const agg = await this.prisma.document.groupBy({ by: ['supplierId'], where: { tenantId: ctx.tenantId, type: 'BC', status: { not: 'ANNULE' } }, _sum: { totalTTC: true, paidAmount: true }, _count: true });
+    const agg = await this.prisma.document.groupBy({ by: ['supplierId'], where: { tenantId: ctx.tenantId, ...PURCHASE_WHERE }, _sum: { totalTTC: true, paidAmount: true }, _count: true });
     const exp = await this.prisma.expense.groupBy({ by: ['supplierId'], where: { tenantId: ctx.tenantId }, _sum: { amount: true } });
     const m = new Map(agg.map((a) => [a.supplierId, a]));
     const e = new Map(exp.map((a) => [a.supplierId, a._sum.amount ?? 0]));
@@ -121,7 +121,7 @@ export class SuppliersController {
     return {
       data: {
         ...s,
-        documents: docs.map((d) => ({ id: d.id, type: d.type, number: d.number, date: iso(d.date), totalTTC: d.totalTTC, paidAmount: d.paidAmount, status: d.status, displayStatus: payStatus(d), subject: d.subject })),
+        documents: docs.map((d) => ({ id: d.id, type: d.type, number: d.number, date: iso(d.date), totalTTC: d.totalTTC, paidAmount: d.paidAmount, status: d.status, displayStatus: payStatus(d), subject: d.subject, stockApplied: d.stockApplied })),
         expenses: expenses.map((x) => ({ ...x, date: iso(x.date) })),
       },
     };

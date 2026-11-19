@@ -9,11 +9,11 @@ import { Icon, Modal, PageHead, Pill, Spinner, useData, usePager, useToast } fro
 type Row = { id: string; docId?: string; date: string; label: string; ref: string; type: 'IN' | 'OUT'; amount: number; method: string; source: string; balance: number };
 type T = { rows: Row[]; opening: number; balance: number; balances: { caisse: number; banque: number }; monthIn: number; monthOut: number; periodIn: number; periodOut: number };
 
-export default function Treasury() {
+export default function Treasury({ fixed }: { fixed?: 'caisse' }) {
   const { can } = useAuth();
   const nav = useNavigate();
   const notify = useToast();
-  const [account, setAccount] = useState<'tout' | 'caisse' | 'banque'>('tout');
+  const [account, setAccount] = useState<'tout' | 'caisse' | 'banque'>(fixed ?? 'tout');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [modal, setModal] = useState<{ label: string; type: 'IN' | 'OUT'; amount: string; date: string; method: string } | null>(null);
@@ -33,31 +33,31 @@ export default function Treasury() {
   };
   const open = (r: Row) => {
     if (r.source === 'paiement' && r.docId) nav('/factures/' + r.docId);
-    else if (r.source === 'reglement' && r.docId) nav('/achats/' + r.docId);
+    else if (r.source === 'reglement' && r.docId) nav('/factures-achat/' + r.docId);
     else if (r.source === 'depense') nav('/depenses');
   };
 
   return (
     <>
-      <PageHead title="Trésorerie" sub="Journal de caisse et de banque : encaissements, règlements, dépenses et opérations manuelles.">
-        <button className="btn btn-ghost" disabled={!data?.rows.length} onClick={() => downloadCsv('tresorerie.csv', [
+      <PageHead title={fixed ? 'Caisse' : 'Trésorerie'} sub={fixed ? 'Mouvements en espèces : encaissements, règlements, dépenses et opérations de caisse.' : 'Journal de caisse et de banque : encaissements, règlements, dépenses et opérations manuelles.'}>
+        <button className="btn btn-ghost" disabled={!data?.rows.length} onClick={() => downloadCsv(fixed ? 'caisse.csv' : 'tresorerie.csv', [
           ['Date', 'Libellé', 'Référence', 'Mode', 'Entrée', 'Sortie', 'Solde'],
           ...(data?.rows ?? []).map((r) => [fdate(r.date), r.label, r.ref, PAY_METHODS[r.method], r.type === 'IN' ? csvMoney(r.amount) : '', r.type === 'OUT' ? csvMoney(r.amount) : '', csvMoney(r.balance)]),
         ])}><Icon name="download" size={18} />Exporter</button>
-        {write && <button className="btn btn-green" onClick={() => { setErr(''); setModal({ label: '', type: 'IN', amount: '', date: todayISO(), method: 'ESPECES' }); }}><Icon name="plus" size={18} />Nouvelle opération</button>}
+        {write && <button className="btn btn-green" onClick={() => { setErr(''); setModal({ label: '', type: 'IN', amount: '', date: todayISO(), method: 'ESPECES' }); }}><Icon name="plus" size={18} />{fixed ? 'Opération de caisse' : 'Nouvelle opération'}</button>}
       </PageHead>
       {data && (
         <div className="stats">
-          <div className="stat"><span className="muted">Solde total</span><b>{dh(data.balances.caisse + data.balances.banque)}</b></div>
-          <div className="stat"><span className="muted">Caisse (espèces)</span><b>{dh(data.balances.caisse)}</b></div>
-          <div className="stat"><span className="muted">Banque</span><b>{dh(data.balances.banque)}</b></div>
+          {!fixed && <div className="stat"><span className="muted">Solde total</span><b>{dh(data.balances.caisse + data.balances.banque)}</b></div>}
+          <div className="stat"><span className="muted">{fixed ? 'Solde de caisse' : 'Caisse (espèces)'}</span><b>{dh(data.balances.caisse)}</b></div>
+          {!fixed && <div className="stat"><span className="muted">Banque</span><b>{dh(data.balances.banque)}</b></div>}
           <div className="stat"><span className="muted">Ce mois : entrées / sorties</span><b><span className="pos">{dh(data.monthIn)}</span> <span className="muted" style={{ fontWeight: 400 }}>/</span> <span className="neg">{dh(data.monthOut)}</span></b></div>
         </div>
       )}
       <section className="card">
-        <div className="toolbar" style={{ marginBottom: 14 }}>
+        {!fixed && <div className="toolbar" style={{ marginBottom: 14 }}>
           <div className="tabs">{([['tout', 'Tout'], ['caisse', 'Caisse'], ['banque', 'Banque']] as const).map(([k, l]) => <button key={k} className={'tab' + (account === k ? ' on' : '')} onClick={() => setAccount(k)}>{l}</button>)}</div>
-        </div>
+        </div>}
         <div className="filters">
           <div className="fld">Période<div className="chips">{pr.map((p) => <button key={p.id} className={'chip' + (cur === p.id ? ' on' : '')} onClick={() => { setFrom(p.from); setTo(p.to); }}>{p.label}</button>)}</div></div>
           <label className="fld">Du<input className="inp" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
@@ -88,7 +88,7 @@ export default function Treasury() {
             <label className="fld full">Libellé *<input className="inp" autoFocus value={modal.label} onChange={(e) => setModal({ ...modal, label: e.target.value })} placeholder="Ex. Apport en caisse, retrait banque…" /></label>
             <label className="fld">Montant (DH) *<input className="inp" inputMode="decimal" value={modal.amount} onChange={(e) => setModal({ ...modal, amount: e.target.value })} /></label>
             <label className="fld">Date<input className="inp" type="date" value={modal.date} onChange={(e) => setModal({ ...modal, date: e.target.value })} /></label>
-            <label className="fld full">Mode<select className="inp" value={modal.method} onChange={(e) => setModal({ ...modal, method: e.target.value })}>{Object.entries(PAY_METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            {!fixed && <label className="fld full">Mode<select className="inp" value={modal.method} onChange={(e) => setModal({ ...modal, method: e.target.value })}>{Object.entries(PAY_METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
           </div>
           <p className="muted" style={{ fontSize: 12.5 }}>Les paiements de factures, règlements fournisseurs et dépenses apparaissent automatiquement : ne les ressaisissez pas ici.</p>
         </Modal>

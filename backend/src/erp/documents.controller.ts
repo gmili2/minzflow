@@ -7,11 +7,15 @@ import { type Ctx, TenantCtx, TenantUser } from '../common/decorators';
 import { notFound } from '../common/http';
 import { fmtDH } from '../common/util';
 import { ActivityService } from './activity.service';
-import { DOC_LABEL, DocumentsService } from './documents.service';
+import { DOC_LABEL, DocumentsService, isSupplierDoc } from './documents.service';
 
 /** Segment d'URL → type de document. */
-const TYPES: Record<string, DocType> = { devis: 'DEVIS', bl: 'BL', factures: 'FACTURE', avoirs: 'AVOIR', achats: 'BC' };
-const MODULE_OF: Record<DocType, Module> = { DEVIS: 'devis', BL: 'bons', FACTURE: 'factures', AVOIR: 'factures', BC: 'achats' };
+const TYPES: Record<string, DocType> = {
+  devis: 'DEVIS', bl: 'BL', factures: 'FACTURE', avoirs: 'AVOIR', achats: 'BC',
+  'demandes-prix': 'DP', receptions: 'BR', 'factures-achat': 'FA', retours: 'RF',
+};
+const MODULE_OF: Record<DocType, Module> = { DEVIS: 'devis', BL: 'bons', FACTURE: 'factures', AVOIR: 'factures', BC: 'achats', DP: 'achats', BR: 'achats', FA: 'achats', RF: 'achats' };
+const kindOf = (t: DocType) => (isSupplierDoc(t) ? 'achat' : t === 'DEVIS' ? 'devis' : 'facture');
 
 class LineDto {
   @IsOptional() @IsString() productId?: string | null;
@@ -28,12 +32,14 @@ class DocDto {
   @IsOptional() @IsString() date?: string;
   @IsOptional() @IsString() dueDate?: string | null;
   @IsOptional() @IsString() @MaxLength(200) subject?: string | null;
+  @IsOptional() @IsString() @MaxLength(80) reference?: string | null;
   @IsOptional() @IsString() @MaxLength(4000) notes?: string | null;
+  @IsOptional() @IsString() warehouseId?: string | null;
   @IsArray() @ArrayMinSize(1, { message: 'Ajoutez au moins une ligne' }) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => LineDto) lines: LineDto[];
 }
 
 class StatusDto { @IsString() @MaxLength(20) status: string; }
-class ConvertDto { @IsIn(['BL', 'FACTURE']) target: 'BL' | 'FACTURE'; }
+class ConvertDto { @IsIn(['BL', 'FACTURE', 'BC', 'BR', 'FA', 'RF']) target: DocType; }
 class PaymentDto {
   @IsOptional() @IsString() date?: string;
   @IsInt() @Min(1) amount: number;
@@ -91,7 +97,7 @@ export class DocumentsController {
     this.check(ctx, type, 'write');
     const r = await this.docs.create(ctx, type, dto);
     const d = await this.docs.get(ctx, r.id);
-    await this.activity.log(ctx, type === 'BC' ? 'achat' : type === 'DEVIS' ? 'devis' : 'facture', `${DOC_LABEL[type]} créé${type === 'FACTURE' ? 'e' : ''}`, `${r.number} • ${(d.client ?? d.supplier)?.name ?? ''} • ${fmtDH(d.totalTTC)}`);
+    await this.activity.log(ctx, kindOf(type), `${DOC_LABEL[type]} créé${['FACTURE', 'FA', 'DP'].includes(type) ? 'e' : ''}`, `${r.number} • ${(d.client ?? d.supplier)?.name ?? ''} • ${fmtDH(d.totalTTC)}`);
     return { data: d };
   }
 
@@ -112,7 +118,7 @@ export class DocumentsController {
   async status(@TenantCtx() ctx: Ctx, @Param('id') id: string, @Body() dto: StatusDto) {
     const d = await this.checkDoc(ctx, id, 'write');
     const r = await this.docs.setStatus(ctx, id, dto.status);
-    await this.activity.log(ctx, d.type === 'BC' ? 'achat' : d.type === 'DEVIS' ? 'devis' : 'facture', `${DOC_LABEL[d.type]} ${STATUS_LABEL[r.status] ?? r.status.toLowerCase()}`, r.number);
+    await this.activity.log(ctx, kindOf(d.type), `${DOC_LABEL[d.type]} ${STATUS_LABEL[r.status] ?? r.status.toLowerCase()}`, r.number);
     return { data: await this.docs.get(ctx, id) };
   }
 
@@ -122,15 +128,15 @@ export class DocumentsController {
     this.check(ctx, d.type, 'write');
     this.check(ctx, dto.target, 'write');
     const r = await this.docs.convert(ctx, id, dto.target);
-    await this.activity.log(ctx, 'facture', `${DOC_LABEL[d.type]} converti en ${DOC_LABEL[dto.target].toLowerCase()}`, `${d.number} → ${r.number}`);
+    await this.activity.log(ctx, kindOf(d.type), `${DOC_LABEL[d.type]} → ${DOC_LABEL[dto.target].toLowerCase()}`, `${d.number} → ${r.number}`);
     return { data: await this.docs.get(ctx, r.id) };
   }
 
   @Post('document/:id/cancel')
   async cancel(@TenantCtx() ctx: Ctx, @Param('id') id: string) {
-    await this.checkDoc(ctx, id, 'write');
+    const d = await this.checkDoc(ctx, id, 'write');
     const r = await this.docs.cancelInvoice(ctx, id);
-    await this.activity.log(ctx, 'facture', 'Facture annulée par avoir', r.number);
+    await this.activity.log(ctx, kindOf(d.type), d.type === 'FA' ? 'Facture d\'achat annulée' : 'Facture annulée par avoir', r.number);
     return { data: await this.docs.get(ctx, r.id) };
   }
 
@@ -145,7 +151,7 @@ export class DocumentsController {
   async pay(@TenantCtx() ctx: Ctx, @Param('id') id: string, @Body() dto: PaymentDto) {
     await this.checkDoc(ctx, id, 'write');
     const r = await this.docs.addPayment(ctx, id, dto);
-    await this.activity.log(ctx, 'paiement', r.type === 'BC' ? 'Paiement fournisseur enregistré' : 'Paiement reçu', `${fmtDH(dto.amount)} • ${r.number}`);
+    await this.activity.log(ctx, 'paiement', r.type === 'FACTURE' ? 'Paiement reçu' : 'Paiement fournisseur enregistré', `${fmtDH(dto.amount)} • ${r.number}`);
     return { data: await this.docs.get(ctx, id) };
   }
 

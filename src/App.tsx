@@ -19,10 +19,24 @@ const Reports = lazy(() => import('./pages/Reports'));
 const Users = lazy(() => import('./pages/Users'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Company = lazy(() => import('./pages/Company'));
+const Warehouses = lazy(() => import('./pages/stock/Warehouses'));
+const QuickSearch = lazy(() => import('./pages/stock/QuickSearch'));
+const Vouchers = lazy(() => import('./pages/stock/Vouchers'));
+const Movements = lazy(() => import('./pages/stock/Movements'));
+const Levels = lazy(() => import('./pages/stock/Levels'));
+const Inventory = lazy(() => import('./pages/stock/Inventory'));
+const Credits = lazy(() => import('./pages/Credits'));
+const CreditDetail = lazy(() => import('./pages/CreditDetail'));
+const ExpenseCategories = lazy(() => import('./pages/ExpenseCategories'));
 const SuperHome = lazy(() => import('./pages/super/SuperHome'));
 const TenantForm = lazy(() => import('./pages/super/TenantForm'));
 
-const PAGE_OF: Record<string, string> = { devis: 'devis', bons: 'bons', factures: 'factures', achats: 'achats' };
+/** Segment d'URL → module (droits). */
+const PAGE_OF: Record<string, string> = {
+  devis: 'devis', bons: 'bons', factures: 'factures', avoirs: 'factures',
+  'demandes-prix': 'achats', achats: 'achats', receptions: 'achats', 'factures-achat': 'achats', retours: 'achats',
+};
 
 /** Garde de module : redirige vers le tableau de bord si le rôle n'y a pas accès. */
 function Need({ module, children }: { module: string; children: React.ReactNode }) {
@@ -70,9 +84,23 @@ export default function App() {
             <Route path="/clients/:id" element={<Need module="clients"><PartyView kind="clients" /></Need>} />
             <Route path="/fournisseurs" element={<Need module="fournisseurs"><Parties kind="fournisseurs" /></Need>} />
             <Route path="/fournisseurs/:id" element={<Need module="fournisseurs"><PartyView kind="fournisseurs" /></Need>} />
+            <Route path="/entreprise" element={<Company />} />
             <Route path="/stocks" element={<Need module="stocks"><Stocks /></Need>} />
-            <Route path="/caisse" element={<Need module="caisse"><Treasury /></Need>} />
+            <Route path="/stock/depots" element={<Need module="stocks"><Warehouses /></Need>} />
+            <Route path="/stock/recherche" element={<Need module="stocks"><QuickSearch /></Need>} />
+            <Route path="/stock/entrees" element={<Need module="stocks"><Vouchers type="BE" /></Need>} />
+            <Route path="/stock/sorties" element={<Need module="stocks"><Vouchers type="BS" /></Need>} />
+            <Route path="/stock/transferts" element={<Need module="stocks"><Vouchers type="BT" /></Need>} />
+            <Route path="/stock/mouvements" element={<Need module="stocks"><Movements /></Need>} />
+            <Route path="/stock/etat" element={<Need module="stocks"><Levels /></Need>} />
+            <Route path="/stock/inventaire" element={<Need module="stocks"><Inventory /></Need>} />
+            <Route path="/tresorerie" element={<Need module="caisse"><Treasury /></Need>} />
+            <Route path="/caisse" element={<Need module="caisse"><Treasury fixed="caisse" /></Need>} />
+            <Route path="/credit/clients" element={<Need module="factures"><Credits kind="clients" /></Need>} />
+            <Route path="/credit/fournisseurs" element={<Need module="achats"><Credits kind="fournisseurs" /></Need>} />
+            <Route path="/credit/detail" element={<Need module="factures"><CreditDetail /></Need>} />
             <Route path="/depenses" element={<Need module="depenses"><Expenses /></Need>} />
+            <Route path="/depenses/categories" element={<Need module="depenses"><ExpenseCategories /></Need>} />
             <Route path="/bilan" element={<Need module="rapports"><Reports /></Need>} />
             <Route path="/utilisateurs" element={<Need module="utilisateurs"><Users /></Need>} />
             <Route path="/assistant" element={<Need module="assistant"><Assistant /></Need>} />

@@ -53,7 +53,7 @@ export class TreasuryService {
     ]);
     const out: Entry[] = [
       ...payments.map((p): Entry => {
-        const client = p.document.type !== 'BC';
+        const client = p.document.type === 'FACTURE';
         return {
           id: p.id, docId: p.document.id, date: iso(p.date)!, method: p.method, amount: p.amount, type: client ? 'IN' : 'OUT', source: client ? 'paiement' : 'reglement',
           label: `${client ? 'Encaissement' : 'Règlement'} — ${(p.document.client ?? p.document.supplier)?.name ?? ''}`, ref: p.document.number,

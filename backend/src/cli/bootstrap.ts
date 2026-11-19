@@ -88,12 +88,17 @@ async function demo(prisma: PrismaService, docs: DocumentsService) {
     ['Maintenance informatique (jour)', 'Prestation', 0, 0, 0, 2500, true], ['Développement sur mesure (jour)', 'Prestation', 0, 0, 0, 4000, true],
     ['Formation équipe (jour)', 'Prestation', 0, 0, 0, 3000, true],
   ];
+  const depot = await prisma.warehouse.create({ data: { tenantId: tenant.id, name: 'Dépôt principal', city: 'Casablanca', isDefault: true } });
+  await prisma.warehouse.create({ data: { tenantId: tenant.id, name: 'Showroom Maârif', city: 'Casablanca' } });
   const products: { id: string; name: string; salePrice: number; purchasePrice: number }[] = [];
   for (const [i, [name, category, stock, alert, pa, pv, service]] of productsData.entries()) {
     const p = await prisma.product.create({
       data: { tenantId: tenant.id, ref: `P-${String(i + 1).padStart(3, '0')}`, name, category, unit: service ? 'jour' : 'u', isService: !!service, stock, alertThreshold: alert, purchasePrice: pa * 100, salePrice: pv * 100 },
     });
-    if (stock) await prisma.stockMovement.create({ data: { tenantId: tenant.id, productId: p.id, kind: 'IN', qty: stock, reason: 'Stock initial', userId: admin.id, date: addDays(T, -175) } });
+    if (stock) {
+      await prisma.productStock.create({ data: { productId: p.id, warehouseId: depot.id, qty: stock } });
+      await prisma.stockMovement.create({ data: { tenantId: tenant.id, productId: p.id, warehouseId: depot.id, kind: 'IN', qty: stock, reason: 'Stock initial', userId: admin.id, date: addDays(T, -175) } });
+    }
     products.push(p);
   }
   const line = (pi: number, qty: number) => ({ productId: products[pi].id, designation: products[pi].name, qty, unitPrice: products[pi].salePrice, tvaRate: 20 });
@@ -136,15 +141,20 @@ async function demo(prisma: PrismaService, docs: DocumentsService) {
   await docs.setStatus(ctx, bl.id, 'LIVRE');
   await docs.convert(ctx, bl.id, 'FACTURE');
 
-  // Commandes fournisseurs.
+  // Achats : demande de prix → bon de commande → bon de réception → facture d'achat.
   const pline = (pi: number, qty: number) => ({ productId: products[pi].id, designation: products[pi].name, qty, unitPrice: products[pi].purchasePrice, tvaRate: 20 });
-  const b1 = await docs.create(ctx, 'BC', { supplierId: suppliers[0].id, date: ago(25), subject: 'Ramettes et accessoires', lines: [pline(6, 40), pline(8, 10)] });
-  await docs.setStatus(ctx, b1.id, 'RECU');
-  const b1d = await prisma.document.findUniqueOrThrow({ where: { id: b1.id } });
-  await pay(b1.id, b1d.totalTTC, ago(20));
+  const dp1 = await docs.create(ctx, 'DP', { supplierId: suppliers[0].id, date: ago(28), subject: 'Ramettes et accessoires', lines: [pline(6, 40), pline(8, 10)] });
+  await docs.setStatus(ctx, dp1.id, 'ACCEPTE');
+  const b1 = await docs.convert(ctx, dp1.id, 'BC', ago(26));
+  const r1 = await docs.convert(ctx, b1.id, 'BR', ago(23));
+  const f1 = await docs.convert(ctx, r1.id, 'FA', ago(22));
+  const f1d = await prisma.document.findUniqueOrThrow({ where: { id: f1.id } });
+  await pay(f1.id, f1d.totalTTC, ago(20));
   const b2 = await docs.create(ctx, 'BC', { supplierId: suppliers[4].id, date: ago(9), subject: 'Lot câblage réseau', lines: [pline(5, 30), pline(4, 5)] });
-  await docs.setStatus(ctx, b2.id, 'RECU');
+  const r2 = await docs.convert(ctx, b2.id, 'BR', ago(6));
+  await docs.convert(ctx, r2.id, 'FA', ago(5));
   await docs.create(ctx, 'BC', { supplierId: suppliers[0].id, date: ago(2), subject: 'Écrans et SSD', lines: [pline(1, 6), pline(9, 8)] });
+  await docs.create(ctx, 'DP', { supplierId: suppliers[4].id, date: ago(1), subject: 'Bornes Wifi 6', lines: [pline(5, 10)] });
 
   // Dépenses mensuelles.
   for (let m = 5; m >= 0; m--) {

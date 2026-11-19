@@ -4,29 +4,50 @@ import type { Ctx } from '../common/decorators';
 import { bad, notFound } from '../common/http';
 import { addDays, day, fmtDH, iso, num, range, today } from '../common/util';
 import { PrismaService } from '../prisma.service';
+import { StockService } from './stock.service';
 
 type Tx = Prisma.TransactionClient;
 
 export type LineInput = { productId?: string | null; designation: string; qty: number; unitPrice: number; discount?: number; tvaRate: number };
 export type DocInput = {
   clientId?: string | null; supplierId?: string | null; date?: string; dueDate?: string | null;
-  subject?: string | null; notes?: string | null; lines: LineInput[];
+  subject?: string | null; reference?: string | null; notes?: string | null; warehouseId?: string | null; lines: LineInput[];
 };
 
-const PREFIX: Record<DocType, string> = { DEVIS: 'DEV', BL: 'BL', FACTURE: 'FAC', AVOIR: 'AV', BC: 'BC' };
-export const DOC_LABEL: Record<DocType, string> = { DEVIS: 'Devis', BL: 'Bon de livraison', FACTURE: 'Facture', AVOIR: 'Avoir', BC: 'Commande fournisseur' };
-const INITIAL: Record<DocType, string> = { DEVIS: 'BROUILLON', BL: 'PREPARE', FACTURE: 'EMISE', AVOIR: 'EMIS', BC: 'COMMANDE' };
+const PREFIX: Record<DocType, string> = { DEVIS: 'DEV', BL: 'BL', FACTURE: 'FAC', AVOIR: 'AV', BC: 'BC', DP: 'DP', BR: 'BR', FA: 'FA', RF: 'BRF' };
+export const DOC_LABEL: Record<DocType, string> = {
+  DEVIS: 'Devis', BL: 'Bon de livraison', FACTURE: 'Facture', AVOIR: 'Avoir', BC: 'Bon de commande',
+  DP: 'Demande de prix', BR: 'Bon de réception', FA: 'Facture d\'achat', RF: 'Bon de retour',
+};
+const INITIAL: Record<DocType, string> = { DEVIS: 'BROUILLON', BL: 'PREPARE', FACTURE: 'EMISE', AVOIR: 'EMIS', BC: 'COMMANDE', DP: 'BROUILLON', BR: 'RECU', FA: 'EMISE', RF: 'EMIS' };
+
+/** Documents fournisseurs (le tiers est un fournisseur). */
+export const SUPPLIER_TYPES: DocType[] = ['DP', 'BC', 'BR', 'FA', 'RF'];
+export const isSupplierDoc = (t: DocType) => SUPPLIER_TYPES.includes(t);
+/** Documents qui font entrer la marchandise (sinon : sortie). */
+const INBOUND: DocType[] = ['BC', 'AVOIR', 'BR', 'FA'];
+
+/**
+ * Achats comptabilisés (charges, TVA déductible, dettes fournisseurs) : factures d'achat non annulées,
+ * plus les anciennes commandes réceptionnées directement (avant l'arrivée des bons de réception).
+ */
+export const PURCHASE_WHERE: Prisma.DocumentWhereInput = { OR: [{ type: 'FA', status: { not: 'ANNULEE' } }, { type: 'BC', stockApplied: true }] };
+
+/** Conversions autorisées : type d'origine → types créés possibles. */
+const CONVERSIONS: Partial<Record<DocType, DocType[]>> = { DEVIS: ['BL', 'FACTURE'], BL: ['FACTURE'], DP: ['BC'], BC: ['BR', 'FA'], BR: ['FA'], FA: ['RF'] };
 
 /** Transitions de statut autorisées à la main (les autres passent par les actions : conversion, annulation…). */
 const TRANSITIONS: Partial<Record<DocType, Record<string, string[]>>> = {
   DEVIS: { BROUILLON: ['ENVOYE', 'ACCEPTE', 'REFUSE'], ENVOYE: ['ACCEPTE', 'REFUSE', 'BROUILLON'], ACCEPTE: ['ENVOYE', 'REFUSE'], REFUSE: ['BROUILLON', 'ENVOYE'] },
   BL: { PREPARE: ['LIVRE', 'ANNULE'], LIVRE: ['PREPARE', 'ANNULE'], ANNULE: ['PREPARE'] },
-  BC: { BROUILLON: ['COMMANDE', 'ANNULE'], COMMANDE: ['RECU', 'BROUILLON', 'ANNULE'], RECU: ['COMMANDE'], ANNULE: ['BROUILLON'] },
+  DP: { BROUILLON: ['ENVOYE', 'ACCEPTE', 'REFUSE'], ENVOYE: ['ACCEPTE', 'REFUSE', 'BROUILLON'], ACCEPTE: ['ENVOYE', 'REFUSE'], REFUSE: ['BROUILLON', 'ENVOYE'] },
+  BC: { BROUILLON: ['COMMANDE', 'ANNULE'], COMMANDE: ['BROUILLON', 'ANNULE'], RECU: ['COMMANDE'], ANNULE: ['BROUILLON'] },
+  BR: { RECU: ['ANNULE'], ANNULE: ['RECU'] },
 };
 
 /** Statut affiché d'une facture ou d'une commande, selon les paiements et l'échéance. */
 export function payStatus(d: { type: DocType; status: string; totalTTC: number; paidAmount: number; dueDate: Date | null }) {
-  if (d.type === 'FACTURE') {
+  if (d.type === 'FACTURE' || d.type === 'FA') {
     if (d.status === 'ANNULEE') return 'ANNULEE';
     if (d.totalTTC > 0 && d.paidAmount >= d.totalTTC) return 'PAYEE';
     if (d.paidAmount > 0) return 'PARTIELLE';
@@ -59,7 +80,7 @@ const LIST_INCLUDE = { client: { select: { id: true, name: true } }, supplier: {
 
 @Injectable()
 export class DocumentsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private stock: StockService) {}
 
   /* ───────────── Lecture ───────────── */
 
@@ -67,7 +88,7 @@ export class DocumentsService {
     const where: Prisma.DocumentWhereInput = {
       tenantId: ctx.tenantId, type,
       ...(range(q.from, q.to) && { date: range(q.from, q.to) }),
-      ...(q.partyId && (type === 'BC' ? { supplierId: q.partyId } : { clientId: q.partyId })),
+      ...(q.partyId && (isSupplierDoc(type) ? { supplierId: q.partyId } : { clientId: q.partyId })),
       ...(q.search && {
         OR: [
           { number: { contains: q.search } }, { subject: { contains: q.search } },
@@ -103,8 +124,10 @@ export class DocumentsService {
       d.sourceId ? this.prisma.document.findFirst({ where: { id: d.sourceId, tenantId: ctx.tenantId }, select: { id: true, type: true, number: true } }) : null,
       this.prisma.document.findMany({ where: { sourceId: d.id, tenantId: ctx.tenantId }, select: { id: true, type: true, number: true, status: true } }),
     ]);
+    const createdBy = d.createdById ? (await this.prisma.user.findFirst({ where: { id: d.createdById, tenantId: ctx.tenantId }, select: { name: true } }))?.name ?? null : null;
+    const warehouse = d.warehouseId ? await this.prisma.warehouse.findFirst({ where: { id: d.warehouseId, tenantId: ctx.tenantId }, select: { id: true, name: true } }) : null;
     return {
-      ...d, date: iso(d.date), dueDate: iso(d.dueDate), displayStatus: payStatus(d), source, children,
+      ...d, date: iso(d.date), dueDate: iso(d.dueDate), displayStatus: payStatus(d), source, children, warehouse, createdBy,
       lines: d.lines.map((l) => ({ ...l, qty: num(l.qty), discount: num(l.discount), ref: l.product?.ref ?? null, unit: l.product?.unit ?? null })),
       payments: d.payments.map((p) => ({ ...p, date: iso(p.date) })),
     };
@@ -119,14 +142,15 @@ export class DocumentsService {
       const lines = await this.checkLines(t, ctx, input.lines);
       const date = day(input.date, today());
       const dueDate = input.dueDate ? day(input.dueDate)
-        : type === 'FACTURE' ? addDays(date, tenant.paymentDays)
+        : type === 'FACTURE' || type === 'FA' ? addDays(date, tenant.paymentDays)
         : type === 'DEVIS' ? addDays(date, tenant.quoteDays) : null;
+      const warehouseId = input.warehouseId ? (await this.stock.warehouse(t, ctx.tenantId, input.warehouseId)).id : null;
       const number = await this.nextNumber(t, ctx.tenantId, type, date);
       const doc = await t.document.create({
         data: {
           tenantId: ctx.tenantId, type, number, status: INITIAL[type], date, dueDate,
-          clientId: type === 'BC' ? null : input.clientId, supplierId: type === 'BC' ? input.supplierId : null,
-          subject: input.subject?.trim() || null, notes: input.notes?.trim() || null, sourceId: sourceId ?? null, createdById: ctx.userId,
+          clientId: isSupplierDoc(type) ? null : input.clientId, supplierId: isSupplierDoc(type) ? input.supplierId : null, warehouseId,
+          subject: input.subject?.trim() || null, reference: input.reference?.trim() || null, notes: input.notes?.trim() || null, sourceId: sourceId ?? null, createdById: ctx.userId,
           ...computeTotals(lines),
           lines: { create: lines.map((l, i) => ({ ...this.lineData(l), position: i })) },
         },
@@ -135,6 +159,11 @@ export class DocumentsService {
       if (type === 'FACTURE' && !(await this.fromDelivery(t, sourceId))) await this.applyStock(t, ctx, doc.id, -1, `Facture ${number}`);
       // Avoir : les articles reviennent en stock.
       if (type === 'AVOIR') await this.applyStock(t, ctx, doc.id, +1, `Avoir ${number}`);
+      // Bon de réception : entrée en stock immédiate ; facture d'achat directe (sans réception) : idem.
+      if (type === 'BR') await this.applyStock(t, ctx, doc.id, +1, `Réception ${number}`);
+      if (type === 'FA' && !(await this.fromReception(t, sourceId))) await this.applyStock(t, ctx, doc.id, +1, `Facture d'achat ${number}`);
+      // Bon de retour fournisseur : la marchandise sort du stock.
+      if (type === 'RF') await this.applyStock(t, ctx, doc.id, -1, `Retour fournisseur ${number}`);
       return { id: doc.id, number };
     };
     return tx ? run(tx) : this.prisma.$transaction(run);
@@ -146,25 +175,28 @@ export class DocumentsService {
       const editable =
         (d.type === 'DEVIS' && d.status !== 'CONVERTI') || (d.type === 'BL' && d.status === 'PREPARE') ||
         (d.type === 'BC' && (d.status === 'BROUILLON' || d.status === 'COMMANDE')) ||
-        (d.type === 'FACTURE' && d.status === 'EMISE' && d.paidAmount === 0);
+        (d.type === 'DP' && d.status !== 'CONVERTI') || (d.type === 'BR' && d.status === 'RECU') || d.type === 'RF' ||
+        ((d.type === 'FACTURE' || d.type === 'FA') && d.status === 'EMISE' && d.paidAmount === 0);
       if (!editable) throw bad(`${DOC_LABEL[d.type]} ${d.number} n'est plus modifiable (statut ou paiements)`);
       await this.checkParty(t, ctx, d.type, input);
       const lines = await this.checkLines(t, ctx, input.lines);
       const reapply = d.stockApplied;
-      if (reapply) await this.applyStock(t, ctx, d.id, +1, `Modification ${d.number} (annulation des lignes précédentes)`);
+      if (reapply) await this.unapply(t, ctx, d, `Modification ${d.number} (annulation des lignes précédentes)`);
       await t.documentLine.deleteMany({ where: { documentId: d.id } });
       await t.document.update({
         where: { id: d.id },
         data: {
-          ...(d.type === 'BC' ? { supplierId: input.supplierId } : { clientId: input.clientId }),
+          ...(isSupplierDoc(d.type) ? { supplierId: input.supplierId } : { clientId: input.clientId }),
+          ...(input.warehouseId !== undefined && { warehouseId: input.warehouseId ? (await this.stock.warehouse(t, ctx.tenantId, input.warehouseId)).id : null }),
           date: input.date ? day(input.date) : d.date,
           dueDate: input.dueDate === undefined ? d.dueDate : input.dueDate ? day(input.dueDate) : null,
           subject: input.subject?.trim() || null, notes: input.notes?.trim() || null,
+          ...(input.reference !== undefined && { reference: input.reference?.trim() || null }),
           ...computeTotals(lines),
           lines: { create: lines.map((l, i) => ({ ...this.lineData(l), position: i })) },
         },
       });
-      if (reapply) await this.applyStock(t, ctx, d.id, -1, `Modification ${d.number}`);
+      if (reapply) await this.applyStock(t, ctx, d.id, INBOUND.includes(d.type) ? +1 : -1, `Modification ${d.number}`);
       return { id: d.id, number: d.number };
     });
   }
@@ -179,35 +211,46 @@ export class DocumentsService {
         if (d.status === 'LIVRE') await this.applyStock(t, ctx, d.id, +1, `Retour ${d.number}`);
       }
       if (d.type === 'BC') {
-        if (status === 'RECU') await this.applyStock(t, ctx, d.id, +1, `Réception ${d.number}`);
         if (d.status === 'RECU') {
           if (d.paidAmount > 0) throw bad('Commande déjà réglée : supprimez d\'abord les paiements');
+          const kids = await t.document.count({ where: { sourceId: d.id, tenantId: ctx.tenantId } });
+          if (kids) throw bad('Commande déjà réceptionnée ou facturée : supprimez d\'abord le bon de réception ou la facture');
+          // Ancienne réception directe (sans bon de réception) : le stock est retiré.
           await this.applyStock(t, ctx, d.id, -1, `Annulation réception ${d.number}`);
         }
         if (status === 'ANNULE' && d.paidAmount > 0) throw bad('Commande déjà réglée : supprimez d\'abord les paiements');
+      }
+      if (d.type === 'BR') {
+        if (status === 'ANNULE') await this.applyStock(t, ctx, d.id, -1, `Annulation réception ${d.number}`);
+        if (status === 'RECU') await this.applyStock(t, ctx, d.id, +1, `Réception ${d.number}`);
       }
       await t.document.update({ where: { id: d.id }, data: { status } });
       return { id: d.id, number: d.number, status };
     });
   }
 
-  /** Devis → BL ou facture ; BL → facture ; commande fournisseur dupliquée. */
-  async convert(ctx: Ctx, id: string, target: DocType) {
+  /** Ventes : devis → BL ou facture, BL → facture. Achats : demande de prix → commande → réception → facture d'achat → retour. */
+  async convert(ctx: Ctx, id: string, target: DocType, date?: string) {
     return this.prisma.$transaction(async (t) => {
       const d = await this.load(t, ctx, id, true);
-      const ok = (d.type === 'DEVIS' && (target === 'BL' || target === 'FACTURE')) || (d.type === 'BL' && target === 'FACTURE');
-      if (!ok) throw bad(`Conversion ${DOC_LABEL[d.type]} → ${DOC_LABEL[target]} impossible`);
-      if (d.type === 'DEVIS' && (d.status === 'CONVERTI' || d.status === 'REFUSE')) throw bad(`Le devis ${d.number} est ${d.status === 'CONVERTI' ? 'déjà converti' : 'refusé'}`);
+      if (!CONVERSIONS[d.type]?.includes(target)) throw bad(`Conversion ${DOC_LABEL[d.type]} → ${DOC_LABEL[target]} impossible`);
+      if ((d.type === 'DEVIS' || d.type === 'DP') && (d.status === 'CONVERTI' || d.status === 'REFUSE')) throw bad(`${DOC_LABEL[d.type]} ${d.number} ${d.status === 'CONVERTI' ? 'déjà converti(e)' : 'refusé(e)'}`);
       if (d.type === 'BL' && (d.status === 'FACTURE' || d.status === 'ANNULE')) throw bad(`Le bon ${d.number} est ${d.status === 'FACTURE' ? 'déjà facturé' : 'annulé'}`);
+      if (d.type === 'BC' && d.status !== 'COMMANDE') throw bad(d.status === 'RECU' ? `La commande ${d.number} est déjà réceptionnée` : `Validez d'abord la commande ${d.number}`);
+      if (d.type === 'BR' && d.status !== 'RECU') throw bad(`Le bon ${d.number} est ${d.status === 'FACTURE' ? 'déjà facturé' : 'annulé'}`);
+      if (d.type === 'FA' && d.status === 'ANNULEE') throw bad(`La facture ${d.number} est annulée`);
+      const sup = isSupplierDoc(d.type);
       const created = await this.create(ctx, target, {
-        clientId: d.clientId, subject: d.subject, notes: d.notes,
+        ...(sup ? { supplierId: d.supplierId } : { clientId: d.clientId }), date,
+        subject: target === 'RF' ? `Retour sur ${DOC_LABEL[d.type].toLowerCase()} ${d.number}` : d.subject, reference: d.reference, notes: d.notes, warehouseId: d.warehouseId,
         lines: d.lines.map((l) => ({ productId: l.productId, designation: l.designation, qty: num(l.qty), unitPrice: l.unitPrice, discount: num(l.discount), tvaRate: l.tvaRate })),
       }, d.id, t);
       if (d.type === 'BL' && d.status === 'PREPARE') {
         // Facturer un bon encore « préparé » vaut livraison : la marchandise sort du stock à ce moment.
         await this.applyStock(t, ctx, d.id, -1, `Livraison ${d.number}`);
       }
-      await t.document.update({ where: { id: d.id }, data: { status: d.type === 'DEVIS' ? 'CONVERTI' : 'FACTURE' } });
+      const next: Partial<Record<DocType, string>> = { DEVIS: 'CONVERTI', DP: 'CONVERTI', BL: 'FACTURE', BC: 'RECU', BR: 'FACTURE' };
+      if (next[d.type]) await t.document.update({ where: { id: d.id }, data: { status: next[d.type] } });
       return created;
     });
   }
@@ -216,6 +259,7 @@ export class DocumentsService {
   async cancelInvoice(ctx: Ctx, id: string) {
     return this.prisma.$transaction(async (t) => {
       const d = await this.load(t, ctx, id, true);
+      if (d.type === 'FA') return this.cancelPurchase(t, ctx, d);
       if (d.type !== 'FACTURE') throw bad('Seule une facture peut être annulée par avoir');
       if (d.status === 'ANNULEE') throw bad(`La facture ${d.number} est déjà annulée`);
       if (d.paidAmount > 0) throw bad('Facture déjà (partiellement) payée : supprimez d\'abord les paiements ou remboursez le client');
@@ -236,6 +280,20 @@ export class DocumentsService {
     });
   }
 
+  /** Annule une facture d'achat : la marchandise ressort si elle était entrée avec la facture ; le bon de réception redevient « reçu ». */
+  private async cancelPurchase(t: Tx, ctx: Ctx, d: Prisma.DocumentGetPayload<{ include: { lines: true } }>) {
+    if (d.status === 'ANNULEE') throw bad(`La facture ${d.number} est déjà annulée`);
+    if (d.paidAmount > 0) throw bad('Facture déjà (partiellement) réglée : supprimez d\'abord les règlements');
+    if (await t.document.count({ where: { sourceId: d.id, tenantId: ctx.tenantId, type: 'RF' } })) throw bad('Des bons de retour sont liés à cette facture : supprimez-les d\'abord');
+    if (d.stockApplied) await this.applyStock(t, ctx, d.id, -1, `Annulation facture d'achat ${d.number}`);
+    if (d.sourceId) {
+      await t.document.updateMany({ where: { id: d.sourceId, tenantId: ctx.tenantId, type: 'BR' }, data: { status: 'RECU' } });
+      await t.document.updateMany({ where: { id: d.sourceId, tenantId: ctx.tenantId, type: 'BC' }, data: { status: 'COMMANDE' } });
+    }
+    await t.document.update({ where: { id: d.id }, data: { status: 'ANNULEE' } });
+    return { id: d.id, number: d.number };
+  }
+
   /** Avoir sans mouvement de stock (annulation d'une facture issue d'un BL). */
   private async createRaw(t: Tx, ctx: Ctx, d: Prisma.DocumentGetPayload<{ include: { lines: true } }>, type: DocType) {
     const date = today();
@@ -254,10 +312,15 @@ export class DocumentsService {
     return this.prisma.$transaction(async (t) => {
       const d = await this.load(t, ctx, id);
       if (d.type === 'FACTURE' || d.type === 'AVOIR') throw bad('Une facture ou un avoir ne se supprime pas : annulez la facture (un avoir est créé)');
+      if (d.type === 'FA') throw bad('Une facture d\'achat ne se supprime pas : annulez-la');
       if (d.paidAmount > 0) throw bad('Document réglé : supprimez d\'abord les paiements');
       if (d.type === 'BL' && d.status === 'FACTURE') throw bad('Bon déjà facturé');
-      if (d.type === 'DEVIS' && d.status === 'CONVERTI') throw bad('Devis déjà converti');
-      if (d.stockApplied) await this.applyStock(t, ctx, d.id, d.type === 'BC' ? -1 : +1, `Suppression ${d.number}`);
+      if ((d.type === 'DEVIS' || d.type === 'DP') && d.status === 'CONVERTI') throw bad(`${DOC_LABEL[d.type]} déjà converti(e)`);
+      if (d.type === 'BR' && d.status === 'FACTURE') throw bad('Bon déjà facturé');
+      if (d.type === 'BC' && (await t.document.count({ where: { sourceId: d.id, tenantId: ctx.tenantId } }))) throw bad('Commande déjà réceptionnée ou facturée');
+      if (d.stockApplied) await this.unapply(t, ctx, d, `Suppression ${d.number}`);
+      // Le document d'origine redevient disponible (commande ← réception supprimée).
+      if (d.type === 'BR' && d.sourceId) await t.document.updateMany({ where: { id: d.sourceId, tenantId: ctx.tenantId, type: 'BC', status: 'RECU' }, data: { status: 'COMMANDE' } });
       await t.document.delete({ where: { id: d.id } });
       return { number: d.number };
     });
@@ -268,7 +331,7 @@ export class DocumentsService {
   async addPayment(ctx: Ctx, id: string, p: { date?: string; amount: number; method: PayMethod; reference?: string | null; note?: string | null }) {
     return this.prisma.$transaction(async (t) => {
       const d = await this.load(t, ctx, id);
-      if (d.type !== 'FACTURE' && d.type !== 'BC') throw bad('Paiement possible uniquement sur une facture ou une commande fournisseur');
+      if (!(d.type === 'FACTURE' || d.type === 'FA' || (d.type === 'BC' && d.stockApplied))) throw bad('Paiement possible uniquement sur une facture (client ou fournisseur)');
       if (d.status === 'ANNULEE' || d.status === 'ANNULE') throw bad('Document annulé');
       if (!Number.isInteger(p.amount) || p.amount <= 0) throw bad('Montant invalide');
       const rest = d.totalTTC - d.paidAmount;
@@ -305,6 +368,17 @@ export class DocumentsService {
     return d as Prisma.DocumentGetPayload<{ include: { lines: true } }>;
   }
 
+  private async fromReception(t: Tx, sourceId: string | null | undefined) {
+    if (!sourceId) return false;
+    const s = await t.document.findUnique({ where: { id: sourceId }, select: { type: true } });
+    return s?.type === 'BR';
+  }
+
+  /** Retire l'effet sur le stock d'un document (entrée annulée = sortie, et inversement). */
+  private unapply(t: Tx, ctx: Ctx, d: { id: string; type: DocType }, reason: string) {
+    return this.applyStock(t, ctx, d.id, INBOUND.includes(d.type) ? -1 : +1, reason);
+  }
+
   private async fromDelivery(t: Tx, sourceId: string | null | undefined) {
     if (!sourceId) return false;
     const s = await t.document.findUnique({ where: { id: sourceId }, select: { type: true } });
@@ -312,7 +386,7 @@ export class DocumentsService {
   }
 
   private async checkParty(t: Tx, ctx: Ctx, type: DocType, input: DocInput) {
-    if (type === 'BC') {
+    if (isSupplierDoc(type)) {
       if (!input.supplierId || !(await t.supplier.findFirst({ where: { id: input.supplierId, tenantId: ctx.tenantId }, select: { id: true } }))) throw bad('Choisissez un fournisseur');
     } else if (!input.clientId || !(await t.client.findFirst({ where: { id: input.clientId, tenantId: ctx.tenantId }, select: { id: true } }))) {
       throw bad('Choisissez un client');
@@ -356,16 +430,12 @@ export class DocumentsService {
    */
   private async applyStock(t: Tx, ctx: Ctx, documentId: string, sign: 1 | -1, reason: string) {
     const doc = await t.document.findUniqueOrThrow({ where: { id: documentId }, include: { lines: { include: { product: true } } } });
-    // Sortie (vente) ou entrée (achat) « appliquée » ; l'opération inverse retire l'application.
-    const applying = doc.type === 'BC' || doc.type === 'AVOIR' ? sign === 1 : sign === -1;
+    // Entrée (achat, avoir) ou sortie (vente, retour fournisseur) « appliquée » ; l'opération inverse retire l'application.
+    const applying = INBOUND.includes(doc.type) ? sign === 1 : sign === -1;
     if (applying === doc.stockApplied) return;
     for (const l of doc.lines) {
       if (!l.product || l.product.isService) continue;
-      const qty = num(l.qty) * sign;
-      await t.product.update({ where: { id: l.product.id }, data: { stock: { increment: qty } } });
-      await t.stockMovement.create({
-        data: { tenantId: ctx.tenantId, productId: l.product.id, kind: sign > 0 ? 'IN' : 'OUT', qty, reason, documentId: doc.id, userId: ctx.userId },
-      });
+      await this.stock.move(t, ctx, { productId: l.product.id, warehouseId: doc.warehouseId, delta: num(l.qty) * sign, kind: sign > 0 ? 'IN' : 'OUT', reason, documentId: doc.id });
     }
     await t.document.update({ where: { id: doc.id }, data: { stockApplied: applying } });
   }

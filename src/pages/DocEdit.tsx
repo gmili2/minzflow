@@ -10,6 +10,7 @@ export type Product = { id: string; ref: string; name: string; unit: string; isS
 type Party = { id: string; name: string; city?: string | null };
 type Line = { key: number; productId: string | null; designation: string; qty: string; price: string; discount: string; tvaRate: number };
 type Company = { tvaDefault: number };
+export type Warehouse = { id: string; name: string; isDefault: boolean };
 
 let seq = 1;
 const blank = (tva: number): Line => ({ key: seq++, productId: null, designation: '', qty: '1', price: '', discount: '0', tvaRate: tva });
@@ -56,21 +57,27 @@ export default function DocEdit({ kind }: { kind: string }) {
   const [date, setDate] = useState(todayISO());
   const [dueDate, setDueDate] = useState('');
   const [subject, setSubject] = useState('');
+  const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [quick, setQuick] = useState<{ name: string; city: string; phone: string; email: string; ice: string } | null>(null);
   const [number, setNumber] = useState('');
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [warehouseId, setWarehouseId] = useState('');
 
   useEffect(() => {
     (async () => {
       try {
-        const [ps, pt, co] = await Promise.all([api<Product[]>('/products'), api<Party[]>(purchase ? '/suppliers' : '/clients'), api<Company>('/company')]);
-        setProducts(ps); setParties(pt); setTvaDefault(co.tvaDefault);
+        const [ps, pt, co, ws] = await Promise.all([
+          api<Product[]>('/products'), api<Party[]>(purchase ? '/suppliers' : '/clients'), api<Company>('/company'),
+          cfg.stock ? api<Warehouse[]>('/warehouses').catch(() => [] as Warehouse[]) : Promise.resolve([] as Warehouse[]),
+        ]);
+        setProducts(ps); setParties(pt); setTvaDefault(co.tvaDefault); setWarehouses(ws);
         if (id) {
-          const d = await api<{ number: string; clientId: string | null; supplierId: string | null; date: string; dueDate: string | null; subject: string | null; notes: string | null; lines: { productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number }[] }>('/document/' + id);
-          setNumber(d.number);
+          const d = await api<{ number: string; reference: string | null; warehouseId: string | null; clientId: string | null; supplierId: string | null; date: string; dueDate: string | null; subject: string | null; notes: string | null; lines: { productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number }[] }>('/document/' + id);
+          setNumber(d.number); setWarehouseId(d.warehouseId ?? ''); setReference(d.reference ?? '');
           setPartyId((purchase ? d.supplierId : d.clientId) ?? ''); setDate(d.date); setDueDate(d.dueDate ?? ''); setSubject(d.subject ?? ''); setNotes(d.notes ?? '');
           setLines(d.lines.map((l) => ({ key: seq++, productId: l.productId, designation: l.designation, qty: String(l.qty), price: fromCents(l.unitPrice), discount: String(l.discount), tvaRate: l.tvaRate })));
         } else {
@@ -79,7 +86,7 @@ export default function DocEdit({ kind }: { kind: string }) {
         }
       } catch (e) { setErr((e as Error).message); } finally { setLoading(false); }
     })();
-  }, [id, purchase]);
+  }, [id, purchase, cfg.stock]);
 
   const parsed = lines.map((l) => ({ qty: numIn(l.qty), unitPrice: toCents(l.price || '0'), discount: numIn(l.discount || '0'), tvaRate: l.tvaRate }));
   const tot = useMemo(() => totalsOf(parsed.map((p) => ({ qty: p.qty || 0, unitPrice: p.unitPrice || 0, discount: p.discount || 0, tvaRate: p.tvaRate }))), [JSON.stringify(parsed)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,7 +96,8 @@ export default function DocEdit({ kind }: { kind: string }) {
     setErr('');
     if (!partyId) return setErr(`Choisissez un ${cfg.party}`);
     const body = {
-      [purchase ? 'supplierId' : 'clientId']: partyId, date, dueDate: dueDate || null, subject: subject || null, notes: notes || null,
+      [purchase ? 'supplierId' : 'clientId']: partyId, date, dueDate: dueDate || null, subject: subject || null, reference: reference || null, notes: notes || null,
+      ...(cfg.stock && { warehouseId: warehouseId || null }),
       lines: lines.filter((l) => l.designation.trim()).map((l, i) => {
         const p = parsed[lines.indexOf(l)];
         if (!(p.qty > 0)) throw new Error(`Ligne ${i + 1} : quantité invalide`);
@@ -138,7 +146,16 @@ export default function DocEdit({ kind }: { kind: string }) {
                 </div>
               </label>
               <label className="fld">Date<input className="inp" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-              {(kind === 'factures' || kind === 'devis') && <label className="fld">{kind === 'devis' ? 'Valable jusqu’au' : 'Échéance'}<input className="inp" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} placeholder="Automatique" /><span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Vide = selon les paramètres</span></label>}
+              {cfg.stock && warehouses.length > 1 && (
+                <label className="fld">Dépôt
+                  <select className="inp" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+                    <option value="">{warehouses.find((w) => w.isDefault)?.name ?? 'Dépôt par défaut'} (par défaut)</option>
+                    {warehouses.filter((w) => !w.isDefault).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {cfg.due && <label className="fld">{cfg.due}<input className="inp" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} placeholder="Automatique" />{kind !== 'demandes-prix' && <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Vide = selon les paramètres</span>}</label>}
+              <label className="fld">{purchase ? 'Réf. fournisseur (n° de devis, facture…)' : 'Réf. client (n° de BC)'}<input className="inp" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} placeholder={purchase ? 'Ex. FV-2026-118' : 'Ex. 3700017974'} /></label>
               <label className="fld full">Objet<input className="inp" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex. Équipement informatique du bureau" maxLength={200} /></label>
             </div>
           </section>
@@ -184,7 +201,10 @@ export default function DocEdit({ kind }: { kind: string }) {
           </div>
           <button className="btn btn-green btn-block" style={{ marginTop: 18 }} onClick={trySave} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
           {kind === 'factures' && !id && <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Les articles en stock sortent à l'émission de la facture. Pour livrer d'abord, créez un bon de livraison.</p>}
-          {kind === 'achats' && <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Le stock augmente quand vous marquez la commande comme « reçue ».</p>}
+          {kind === 'achats' && <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Le stock augmente à la réception de la commande (bon de réception).</p>}
+          {kind === 'receptions' && !id && <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Les articles entrent en stock dès l'enregistrement du bon.</p>}
+          {kind === 'factures-achat' && !id && <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Facture saisie sans bon de réception : les articles entrent en stock à l'enregistrement.</p>}
+          {kind === 'retours' && !id && <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Les articles retournés sortent du stock à l'enregistrement.</p>}
         </aside>
       </div>
 
