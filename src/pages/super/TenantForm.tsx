@@ -58,10 +58,18 @@ export default function TenantForm() {
     if (!userModal || !t) return;
     try {
       if (userModal.id) await patch('/super/users/' + userModal.id, { name: userModal.name, email: userModal.email, role: userModal.role, ...(userModal.password && { password: userModal.password }) });
-      else await post(`/super/tenants/${t.id}/users`, { name: userModal.name, email: userModal.email, password: userModal.password });
+      else await post(`/super/tenants/${t.id}/users`, { name: userModal.name, email: userModal.email, password: userModal.password, role: userModal.role });
       notify(userModal.password ? `Enregistré — mot de passe : ${userModal.password}` : 'Utilisateur enregistré');
       setUserModal(null); await load();
     } catch (e) { notify((e as Error).message); }
+  };
+
+  const toggleUser = async (u: TUser) => {
+    try { await patch('/super/users/' + u.id, { active: !u.active }); notify(u.active ? 'Utilisateur désactivé' : 'Utilisateur réactivé'); await load(); } catch (e) { notify((e as Error).message); }
+  };
+  const removeUser = async (u: TUser) => {
+    if (!confirm(`Supprimer définitivement le compte de ${u.name} (${u.email}) ?`)) return;
+    try { await del('/super/users/' + u.id); notify('Utilisateur supprimé'); await load(); } catch (e) { notify((e as Error).message); }
   };
 
   const logoSrc = preview ?? t?.logoUrl ?? null;
@@ -109,19 +117,23 @@ export default function TenantForm() {
                     <div style={{ display: 'flex', gap: 8 }}><input className="inp" value={admin.password} onChange={(e) => setAdmin({ ...admin, password: e.target.value })} /><button type="button" className="btn btn-ghost" onClick={() => setAdmin({ ...admin, password: genPass() })}>Générer</button></div>
                   </label>
                 </div>
-                <p className="muted" style={{ fontSize: 13 }}>L'administrateur pourra ensuite créer ses propres utilisateurs (comptable, commercial, lecture seule).</p>
+                <p className="muted" style={{ fontSize: 13 }}>Les autres utilisateurs (comptable, commercial, lecture seule) s’ajoutent ensuite ici, depuis la fiche de l’entreprise : les entreprises ne gèrent pas elles-mêmes leurs comptes.</p>
               </section>
             ) : t && (
               <>
                 <section className="card">
-                  <div className="card-h"><h2>Utilisateurs</h2><button className="btn btn-ghost btn-sm" onClick={() => setUserModal({ name: '', email: '', password: genPass(), role: 'ADMIN' })}><Icon name="plus" size={16} />Ajouter un administrateur</button></div>
+                  <div className="card-h"><h2>Utilisateurs</h2><button className="btn btn-ghost btn-sm" onClick={() => setUserModal({ name: '', email: '', password: genPass(), role: 'ADMIN' })}><Icon name="plus" size={16} />Ajouter un utilisateur</button></div>
                   <div className="tbl">
                     {t.users.map((u) => (
-                      <div key={u.id} className="tr" style={{ gridTemplateColumns: '2fr 1fr .8fr 1.2fr 60px' }}>
+                      <div key={u.id} className="tr" style={{ gridTemplateColumns: '2fr 1fr .8fr 1.2fr 120px' }}>
                         <span><b>{u.name}</b><br /><span className="muted" style={{ fontSize: 13 }}>{u.email}</span></span>
                         <span>{ROLES[u.role]}</span><span><Pill label={u.active ? 'Actif' : 'Inactif'} cls={u.active ? 'p-green' : 'p-gray'} /></span>
                         <span className="muted">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'Jamais connecté'}</span>
-                        <span className="row-act"><button className="mini" aria-label={`Modifier ${u.name}`} onClick={() => setUserModal({ id: u.id, name: u.name, email: u.email, password: '', role: u.role })}><Icon name="edit" size={15} /></button></span>
+                        <span className="row-act">
+                          <button className="mini" aria-label={`Modifier ${u.name}`} title="Modifier" onClick={() => setUserModal({ id: u.id, name: u.name, email: u.email, password: '', role: u.role })}><Icon name="edit" size={15} /></button>
+                          <button className="mini" aria-label={u.active ? `Désactiver ${u.name}` : `Réactiver ${u.name}`} title={u.active ? 'Désactiver' : 'Réactiver'} onClick={() => toggleUser(u)}><Icon name={u.active ? 'x' : 'check'} size={15} /></button>
+                          <button className="mini" aria-label={`Supprimer ${u.name}`} title="Supprimer" onClick={() => removeUser(u)}><Icon name="trash" size={15} /></button>
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -140,11 +152,11 @@ export default function TenantForm() {
         )}
       </main>
       {userModal && (
-        <Modal title={userModal.id ? 'Modifier l’utilisateur' : 'Nouvel administrateur'} onClose={() => setUserModal(null)} footer={<><button className="btn btn-ghost" onClick={() => setUserModal(null)}>Annuler</button><button className="btn btn-green" onClick={saveUser}>Enregistrer</button></>}>
+        <Modal title={userModal.id ? 'Modifier l’utilisateur' : 'Nouvel utilisateur'} onClose={() => setUserModal(null)} footer={<><button className="btn btn-ghost" onClick={() => setUserModal(null)}>Annuler</button><button className="btn btn-green" onClick={saveUser}>Enregistrer</button></>}>
           <div className="form">
             <label className="fld">Nom<input className="inp" value={userModal.name} onChange={(e) => setUserModal({ ...userModal, name: e.target.value })} /></label>
             <label className="fld">Email de connexion<input className="inp" type="email" value={userModal.email} onChange={(e) => setUserModal({ ...userModal, email: e.target.value })} /></label>
-            {userModal.id && <label className="fld">Rôle<select className="inp" value={userModal.role} onChange={(e) => setUserModal({ ...userModal, role: e.target.value })}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
+            {<label className="fld">Rôle<select className="inp" value={userModal.role} onChange={(e) => setUserModal({ ...userModal, role: e.target.value })}>{Object.entries(ROLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
             <label className="fld full">{userModal.id ? 'Nouveau mot de passe (vide = inchangé)' : 'Mot de passe'}
               <div style={{ display: 'flex', gap: 8 }}><input className="inp" value={userModal.password} onChange={(e) => setUserModal({ ...userModal, password: e.target.value })} /><button type="button" className="btn btn-ghost" onClick={() => setUserModal({ ...userModal, password: genPass() })}>Générer</button></div>
             </label>

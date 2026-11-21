@@ -11,9 +11,12 @@ export type TenantRole = Exclude<Role, 'SUPERADMIN'>;
 const ALL = [...MODULES];
 const notUsers = ALL.filter((m) => m !== 'utilisateurs');
 
-/** Pages visibles par rôle (même règle que la maquette). */
+/**
+ * Pages visibles par rôle. La gestion des utilisateurs est réservée au super-administrateur
+ * (/super → fiche entreprise) : aucun rôle d'entreprise n'a le module « utilisateurs ».
+ */
 export const READ: Record<TenantRole, Module[]> = {
-  ADMIN: ALL,
+  ADMIN: notUsers,
   COMPTABLE: notUsers,
   COMMERCIAL: ['dashboard', 'devis', 'bons', 'factures', 'stocks', 'clients', 'assistant', 'parametres'],
   LECTURE: notUsers,
@@ -21,7 +24,7 @@ export const READ: Record<TenantRole, Module[]> = {
 
 /** Modules modifiables par rôle. « parametres » = fiche société (le profil personnel reste modifiable par chacun). */
 export const WRITE: Record<TenantRole, Module[]> = {
-  ADMIN: ALL,
+  ADMIN: notUsers,
   COMPTABLE: notUsers.filter((m) => m !== 'parametres'),
   COMMERCIAL: ['devis', 'bons', 'factures', 'clients'],
   LECTURE: [],

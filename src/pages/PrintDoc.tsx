@@ -9,6 +9,14 @@ import { Icon, Spinner, useData } from '../lib/ui';
 export default function PrintDoc() {
   const { id } = useParams();
   const { data, error } = useData(() => Promise.all([api<FullDoc>('/document/' + id), api<Company>('/company')]), [id]);
+  // Marge d'impression nulle sur cette page seulement : le navigateur n'a alors plus de place pour ajouter
+  // date/heure, titre, adresse et n° de page. La marge réelle est portée par la feuille (.sheet.fx en print).
+  useEffect(() => {
+    const st = document.createElement('style');
+    st.textContent = '@page{size:A4;margin:0}';
+    document.head.appendChild(st);
+    return () => st.remove();
+  }, []);
   useEffect(() => {
     if (!data) return;
     document.title = `${TYPE_LABEL[data[0].type]} ${data[0].number} — ${(data[0].client ?? data[0].supplier)?.name ?? ''}`;

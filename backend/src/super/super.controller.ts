@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Transform, Type } from 'class-transformer';
-import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { AuthService } from '../auth/auth.service';
 import { SuperOnly } from '../common/decorators';
 import { bad, conflict, notFound } from '../common/http';
@@ -18,6 +18,13 @@ class AdminDto {
   @IsString() @MinLength(8, { message: 'Mot de passe : 8 caractères minimum' }) @MaxLength(200) password: string;
 }
 
+const TENANT_ROLES = ['ADMIN', 'COMPTABLE', 'COMMERCIAL', 'LECTURE'] as const;
+type TRole = (typeof TENANT_ROLES)[number];
+
+class NewUserDto extends AdminDto {
+  @IsOptional() @IsIn(TENANT_ROLES) role?: TRole;
+}
+
 class CreateTenantDto extends SuperTenantDto {
   @ValidateNested() @Type(() => AdminDto) admin: AdminDto;
 }
@@ -26,7 +33,8 @@ class UserPatchDto {
   @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?: string;
   @IsOptional() @lower() @IsEmail() @MaxLength(254) email?: string;
   @IsOptional() @IsString() @MinLength(8, { message: 'Mot de passe : 8 caractères minimum' }) @MaxLength(200) password?: string;
-  @IsOptional() @IsIn(['ADMIN', 'COMPTABLE', 'COMMERCIAL', 'LECTURE']) role?: 'ADMIN' | 'COMPTABLE' | 'COMMERCIAL' | 'LECTURE';
+  @IsOptional() @IsIn(TENANT_ROLES) role?: TRole;
+  @IsOptional() @IsBoolean() active?: boolean;
 }
 
 class DeleteDto { @IsString() confirm: string; }
@@ -110,13 +118,13 @@ export class SuperController {
     await this.uploads.removeByUrl(t.logoUrl);
   }
 
-  /** Ajoute un utilisateur à l'entreprise (souvent un second administrateur). */
+  /** Ajoute un utilisateur à l'entreprise (seul le super-admin gère les comptes des entreprises). */
   @Post('tenants/:id/users')
-  async addUser(@Param('id') id: string, @Body() dto: AdminDto) {
+  async addUser(@Param('id') id: string, @Body() dto: NewUserDto) {
     await this.ensure(id);
     if (await this.prisma.user.findUnique({ where: { email: dto.email } })) throw conflict('Cet email de connexion est déjà utilisé');
     const u = await this.prisma.user.create({
-      data: { tenantId: id, email: dto.email, name: dto.name, role: 'ADMIN', passwordHash: await hashPassword(dto.password) },
+      data: { tenantId: id, email: dto.email, name: dto.name, role: dto.role ?? 'ADMIN', passwordHash: await hashPassword(dto.password) },
       select: { id: true, name: true, email: true, role: true, active: true },
     });
     return { data: u };
@@ -126,15 +134,30 @@ export class SuperController {
   @Patch('users/:userId')
   async patchUser(@Param('userId') userId: string, @Body() dto: UserPatchDto) {
     const u = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!u || u.role === 'SUPERADMIN') throw notFound('Utilisateur introuvable');
+    if (!u || u.role === 'SUPERADMIN' || !u.tenantId) throw notFound('Utilisateur introuvable');
+    const losesAdmin = u.role === 'ADMIN' && ((dto.role && dto.role !== 'ADMIN') || dto.active === false);
+    if (losesAdmin && (await this.lastAdmin(u.tenantId))) throw bad('L’entreprise doit garder au moins un administrateur actif');
     if (dto.email && dto.email !== u.email && (await this.prisma.user.findUnique({ where: { email: dto.email } }))) throw conflict('Cet email de connexion est déjà utilisé');
     const { password, ...rest } = dto;
     const updated = await this.prisma.user.update({
       where: { id: userId }, data: { ...rest, ...(password && { passwordHash: await hashPassword(password) }) },
       select: { id: true, name: true, email: true, role: true, active: true },
     });
-    if (password) await this.auth.revokeAll(userId);
+    if (password || dto.active === false) await this.auth.revokeAll(userId);
     return { data: updated };
+  }
+
+  @Delete('users/:userId') @HttpCode(204)
+  async removeUser(@Param('userId') userId: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!u || u.role === 'SUPERADMIN' || !u.tenantId) throw notFound('Utilisateur introuvable');
+    if (u.role === 'ADMIN' && u.active && (await this.lastAdmin(u.tenantId))) throw bad('L’entreprise doit garder au moins un administrateur actif');
+    await this.prisma.user.delete({ where: { id: userId } });
+    await this.uploads.removeByUrl(u.avatarUrl);
+  }
+
+  private async lastAdmin(tenantId: string) {
+    return (await this.prisma.user.count({ where: { tenantId, role: 'ADMIN', active: true } })) <= 1;
   }
 
   /** Supprime définitivement une entreprise et toutes ses données (confirmation : identifiant de l'entreprise). */

@@ -297,8 +297,11 @@ textarea{font-family:inherit}
 
 /* ───── Document A4 (modèle « facture classique ») ───── */
 .sheet.fx{position:relative;border-radius:4px;padding:26px 30px 18px;display:flex;flex-direction:column;gap:16px;min-height:1120px;font-size:12.5px;color:#111;font-family:'DejaVu Sans',Verdana,Arial,sans-serif;overflow:hidden}
-.fx-watermark{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:72%;opacity:.07;pointer-events:none;z-index:0}
 .fx>*{position:relative;z-index:1}
+/* Logo en filigrane, centré derrière les lignes du tableau des prix */
+.fx-body{position:relative;overflow:hidden}
+.fx-body>.fx-watermark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:60%;max-height:88%;object-fit:contain;opacity:.08;mix-blend-mode:multiply;pointer-events:none;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fx-body>.fx-tr{position:relative;z-index:1}
 .fx-top{display:flex;justify-content:space-between;align-items:flex-start;min-height:70px}
 .fx-logo{max-height:84px;max-width:260px;object-fit:contain}
 .fx-name{font-size:24px;font-weight:800}
@@ -336,5 +339,5 @@ textarea{font-family:inherit}
 .fx-grid{display:grid;grid-template-columns:repeat(2,auto);justify-content:start;column-gap:22px}
 .fx-pg{display:flex;justify-content:space-between;margin-top:8px;font-size:11.5px}
 @media (max-width:700px){.sheet.fx{min-height:0;padding:18px 14px}.fx-boxes,.fx-company{grid-template-columns:1fr}.fx-boxes>div+div{border-left:0;border-top:1px solid #E3E6EA}.fx-table{overflow-x:auto}.fx-tr{min-width:640px}.fx-tot{min-width:0;width:100%}}
-@media print{.sheet.fx{min-height:270mm;padding:0}.fx-table{break-inside:auto}.fx-tr{break-inside:avoid}}
+@media print{.sheet.fx{box-sizing:border-box;min-height:296mm;padding:12mm}.fx-table{break-inside:auto}.fx-tr{break-inside:avoid}}
 .fx-company>div+div .fx-grid{grid-template-columns:auto}

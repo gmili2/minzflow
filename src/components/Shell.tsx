@@ -18,7 +18,6 @@ const NAV: { id: string; label: string; icon: string; path?: string; mod?: strin
   { id: 'dashboard', label: 'Tableau de bord', icon: 'grid', path: '/', mod: 'dashboard' },
   { id: 'parametrage', label: 'Paramétrage', icon: 'settings', kids: [
     { id: 'parametres', label: 'Paramètres', icon: 'settings', path: '/parametres', mod: 'parametres' },
-    { id: 'utilisateurs', label: 'Utilisateurs', icon: 'shield', path: '/utilisateurs', mod: 'utilisateurs' },
   ] },
   { id: 'entreprise', label: 'Entreprise', icon: 'building', path: '/entreprise', mod: 'parametres' },
   { id: 'stock', label: 'Stock', icon: 'box', kids: [
