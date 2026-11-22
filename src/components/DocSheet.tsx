@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { totalsOf } from '../lib/totals';
 import { TYPE_LABEL } from '../lib/docs';
 import { dh, fdate, PAY_METHODS } from '../lib/format';
@@ -32,6 +33,33 @@ const WORDS: Record<string, string> = {
   FACTURE: 'Arrêtée la présente facture', DEVIS: 'Arrêté le présent devis', AVOIR: 'Arrêté le présent avoir', FA: 'Arrêtée la présente facture',
   BC: 'Arrêté le présent bon de commande', DP: 'Arrêtée la présente demande', BR: 'Arrêté le présent bon', RF: 'Arrêté le présent bon',
 };
+/**
+ * Vrai si les coins de l'image sont foncés (logo sur fond noir) : le filigrane est alors inversé,
+ * sinon le fond donnerait un carré gris derrière le tableau.
+ */
+function useDarkBackground(src: string | null) {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    setDark(false);
+    if (!src) return;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const n = 16, c = document.createElement('canvas');
+        c.width = c.height = n;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(img, 0, 0, n, n);
+        const px = [[0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1]].map(([x, y]) => g.getImageData(x, y, 1, 1).data);
+        const opaque = px.filter((d) => d[3] > 200);
+        setDark(opaque.length >= 3 && opaque.every((d) => 0.299 * d[0] + 0.587 * d[1] + 0.114 * d[2] < 70));
+      } catch { /* image d'un autre domaine : on laisse le filigrane tel quel */ }
+    };
+    img.src = src;
+  }, [src]);
+  return dark;
+}
+
 const money = (c: number) => dh(c).replace(/\s?DH$/, '');
 const pct = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 
@@ -41,6 +69,7 @@ const pct = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2,
  * totaux encadrés, montant en lettres et pied de page société.
  */
 export default function DocSheet({ doc, co }: { doc: FullDoc; co: Company }) {
+  const darkLogo = useDarkBackground(co.logoUrl);
   const party = doc.client ?? doc.supplier;
   const showPrices = doc.type !== 'BL';
   const t = totalsOf(doc.lines);
@@ -92,7 +121,7 @@ export default function DocSheet({ doc, co }: { doc: FullDoc; co: Company }) {
           {showPrices && <><span className="c">TVA(%)</span><span className="c">PRIX U HT</span><span className="c">REMISE(%)</span><span className="c">TOTAL HT</span></>}
         </div>
         <div className="fx-body" style={{ background: tint, ['--fx-line' as string]: band + '33' }}>
-          {co.logoUrl && <img className="fx-watermark" src={co.logoUrl} alt="" />}
+          {co.logoUrl && <img className={'fx-watermark' + (darkLogo ? ' dark' : '')} src={co.logoUrl} alt="" />}
           {doc.lines.map((l, i) => (
             <div key={l.id} className="fx-tr" style={{ gridTemplateColumns: cols }}>
               <span className="c">{i + 1}</span>

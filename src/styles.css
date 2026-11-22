@@ -301,6 +301,7 @@ textarea{font-family:inherit}
 /* Logo en filigrane, centré derrière les lignes du tableau des prix */
 .fx-body{position:relative;overflow:hidden}
 .fx-body>.fx-watermark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:60%;max-height:88%;object-fit:contain;opacity:.08;mix-blend-mode:multiply;pointer-events:none;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fx-body>.fx-watermark.dark{filter:invert(1) grayscale(1);opacity:.1}
 .fx-body>.fx-tr{position:relative;z-index:1}
 .fx-top{display:flex;justify-content:space-between;align-items:flex-start;min-height:70px}
 .fx-logo{max-height:84px;max-width:260px;object-fit:contain}
