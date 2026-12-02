@@ -99,6 +99,7 @@ export default function DocSheet({ doc, co }: { doc: FullDoc; co: Company }) {
 
   return (
     <div className="sheet fx">
+      {co.logoUrl && <img className={'fx-watermark' + (darkLogo ? ' dark' : '')} src={co.logoUrl} alt="" />}
       <div className="fx-top">
         {co.logoUrl ? <img className="fx-logo" src={co.logoUrl} alt={co.name} /> : <b className="fx-name" style={{ color: band }}>{co.name}</b>}
         {paid && <span className="stamp">{SUP.includes(doc.type) ? 'RÉGLÉE' : 'PAYÉE'}</span>}
@@ -121,7 +122,6 @@ export default function DocSheet({ doc, co }: { doc: FullDoc; co: Company }) {
           {showPrices && <><span className="c">TVA(%)</span><span className="c">PRIX U HT</span><span className="c">REMISE(%)</span><span className="c">TOTAL HT</span></>}
         </div>
         <div className="fx-body" style={{ background: tint, ['--fx-line' as string]: band + '33' }}>
-          {co.logoUrl && <img className={'fx-watermark' + (darkLogo ? ' dark' : '')} src={co.logoUrl} alt="" />}
           {doc.lines.map((l, i) => (
             <div key={l.id} className="fx-tr" style={{ gridTemplateColumns: cols }}>
               <span className="c">{i + 1}</span>

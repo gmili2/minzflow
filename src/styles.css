@@ -298,13 +298,13 @@ textarea{font-family:inherit}
 /* ───── Document A4 (modèle « facture classique ») ───── */
 .sheet.fx{position:relative;border-radius:4px;padding:26px 30px 18px;display:flex;flex-direction:column;gap:16px;min-height:1120px;font-size:12.5px;color:#111;font-family:'DejaVu Sans',Verdana,Arial,sans-serif;overflow:hidden}
 .fx>*{position:relative;z-index:1}
-/* Logo en filigrane, centré derrière les lignes du tableau des prix */
-.fx-body{position:relative;overflow:hidden}
-.fx-body>.fx-watermark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:60%;max-height:88%;object-fit:contain;opacity:.08;mix-blend-mode:multiply;pointer-events:none;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.fx-body>.fx-watermark.dark{filter:invert(1) grayscale(1);opacity:.1}
-.fx-body>.fx-tr{position:relative;z-index:1}
-.fx-top{display:flex;justify-content:space-between;align-items:flex-start;min-height:70px}
-.fx-logo{max-height:84px;max-width:260px;object-fit:contain}
+/* Grand logo en filigrane sur la page, centré dans la moitié basse (comme l'ancien logiciel) ;
+   par-dessus les fonds en « multiply » très léger pour rester visible sans gêner la lecture. */
+.fx>.fx-watermark{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);width:88%;max-height:420px;object-fit:contain;opacity:.07;mix-blend-mode:multiply;pointer-events:none;z-index:2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fx>.fx-watermark.dark{filter:invert(1) grayscale(1);opacity:.09}
+.fx-body{position:relative}
+.fx-top{display:flex;justify-content:space-between;align-items:flex-start;min-height:96px}
+.fx-logo{max-height:112px;max-width:330px;object-fit:contain}
 .fx-name{font-size:24px;font-weight:800}
 .fx-id{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .fx-kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px;font-weight:700;line-height:1.45}
