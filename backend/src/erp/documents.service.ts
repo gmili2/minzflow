@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { DocType, PayMethod, Prisma } from '@prisma/client';
 import type { Ctx } from '../common/decorators';
 import { bad, notFound } from '../common/http';
@@ -311,9 +311,13 @@ export class DocumentsService {
   async remove(ctx: Ctx, id: string) {
     return this.prisma.$transaction(async (t) => {
       const d = await this.load(t, ctx, id);
-      if (d.type === 'FACTURE' || d.type === 'AVOIR') throw bad('Une facture ou un avoir ne se supprime pas : annulez la facture (un avoir est créé)');
-      if (d.type === 'FA') throw bad('Une facture d\'achat ne se supprime pas : annulez-la');
+      if (d.type === 'AVOIR') throw bad('Un avoir ne se supprime pas');
+      const invoice = d.type === 'FACTURE' || d.type === 'FA';
+      if (invoice && ctx.role !== 'ADMIN') throw new ForbiddenException('Seul l\'administrateur peut supprimer une facture');
       if (d.paidAmount > 0) throw bad('Document réglé : supprimez d\'abord les paiements');
+      if (invoice && (await t.document.count({ where: { sourceId: d.id, tenantId: ctx.tenantId } }))) {
+        throw bad(d.type === 'FACTURE' ? 'Un avoir est lié à cette facture : elle ne peut plus être supprimée' : 'Des bons de retour sont liés à cette facture : supprimez-les d\'abord');
+      }
       if (d.type === 'BL' && d.status === 'FACTURE') throw bad('Bon déjà facturé');
       if ((d.type === 'DEVIS' || d.type === 'DP') && d.status === 'CONVERTI') throw bad(`${DOC_LABEL[d.type]} déjà converti(e)`);
       if (d.type === 'BR' && d.status === 'FACTURE') throw bad('Bon déjà facturé');
@@ -321,7 +325,19 @@ export class DocumentsService {
       if (d.stockApplied) await this.unapply(t, ctx, d, `Suppression ${d.number}`);
       // Le document d'origine redevient disponible (commande ← réception supprimée).
       if (d.type === 'BR' && d.sourceId) await t.document.updateMany({ where: { id: d.sourceId, tenantId: ctx.tenantId, type: 'BC', status: 'RECU' }, data: { status: 'COMMANDE' } });
+      // Facture supprimée : le document d'origine redevient facturable (sauf facture déjà annulée, déjà remise en état).
+      if (invoice && d.sourceId && d.status !== 'ANNULEE') {
+        const back: Partial<Record<DocType, string>> = d.type === 'FACTURE' ? { DEVIS: 'ACCEPTE', BL: 'LIVRE' } : { BR: 'RECU', BC: 'COMMANDE' };
+        const src = await t.document.findFirst({ where: { id: d.sourceId, tenantId: ctx.tenantId }, select: { type: true } });
+        if (src && back[src.type]) await t.document.update({ where: { id: d.sourceId }, data: { status: back[src.type] } });
+      }
       await t.document.delete({ where: { id: d.id } });
+      // Si c'était la dernière facture numérotée, son numéro est réutilisé : pas de trou dans la numérotation.
+      if (invoice) {
+        const key = `${d.type}-${d.date.getUTCFullYear()}`;
+        const n = Number(d.number.split('-').pop());
+        await t.counter.updateMany({ where: { tenantId: ctx.tenantId, key, value: n }, data: { value: { decrement: 1 } } });
+      }
       return { number: d.number };
     });
   }

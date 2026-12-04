@@ -13,7 +13,7 @@ export default function DocView() {
   const { id } = useParams();
   const nav = useNavigate();
   const notify = useToast();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const { data, error, loading, reload } = useData(() => Promise.all([api<FullDoc>('/document/' + id), api<Company>('/company')]), [id]);
   const [pay, setPay] = useState<{ amount: string; method: string; date: string; reference: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,6 +24,7 @@ export default function DocView() {
   const [doc, co] = data;
   const kind = PAGE_OF_TYPE[doc.type];
   const write = can(KIND[kind].module, 'write');
+  const isAdmin = me?.role === 'ADMIN';
   const party = doc.client ?? doc.supplier;
   const rest = doc.totalTTC - doc.paidAmount;
   const sup = SUPPLIER_TYPES.includes(doc.type);
@@ -45,6 +46,13 @@ export default function DocView() {
     (r) => `/${PAGE_OF_TYPE[target]}/${(r as { id: string }).id}`,
   );
   const remove = () => { if (confirm(`Supprimer définitivement ${doc.number} ?`)) run(() => del('/document/' + doc.id), `${doc.number} supprimé`, () => `/${kind}`); };
+  const removeInvoice = () => {
+    const what = doc.type === 'FA' ? 'la facture d’achat' : 'la facture';
+    const stock = doc.stockApplied ? (doc.type === 'FA' ? '\n• les articles entrés avec cette facture ressortiront du stock' : '\n• les articles sortis avec cette facture reviendront en stock') : '';
+    if (confirm(`Supprimer définitivement ${what} ${doc.number} ?\n\nCette action est irréversible :\n• la facture disparaît des listes, du crédit et des statistiques${stock}\n• le document d’origine (devis, bon…) redevient facturable`)) {
+      run(() => del('/document/' + doc.id), `${TYPE_LABEL[doc.type]} ${doc.number} supprimée`, () => `/${kind}`);
+    }
+  };
   const cancelPurchase = () => {
     if (confirm(`Annuler la facture d'achat ${doc.number} ?${doc.stockApplied ? ' Les articles entrés avec cette facture ressortiront du stock.' : ''}`)) run(() => post('/document/' + doc.id + '/cancel'), 'Facture d’achat annulée');
   };
@@ -96,6 +104,7 @@ export default function DocView() {
       if (rest > 0) actions.push({ label: 'Enregistrer un paiement', icon: 'cash', run: () => setPay({ amount: fromCents(rest), method: 'VIREMENT', date: todayISO(), reference: '' }), primary: true });
       if (doc.paidAmount === 0) actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/factures/${doc.id}/modifier`) });
       if (doc.paidAmount === 0) actions.push({ label: 'Annuler par avoir', icon: 'undo', run: cancel, danger: true });
+      if (isAdmin && doc.paidAmount === 0) actions.push({ label: 'Supprimer la facture', icon: 'trash', run: removeInvoice, danger: true });
     }
     if (doc.type === 'DP') {
       if (doc.status !== 'CONVERTI' && doc.status !== 'REFUSE') actions.push({ label: 'Transformer en bon de commande', icon: 'bag', run: () => convert('BC'), primary: true });
@@ -137,6 +146,7 @@ export default function DocView() {
       if (doc.paidAmount === 0) actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/factures-achat/${doc.id}/modifier`) });
       if (doc.paidAmount === 0) actions.push({ label: 'Annuler la facture', icon: 'x', run: cancelPurchase, danger: true });
     }
+    if (doc.type === 'FA' && isAdmin && doc.paidAmount === 0) actions.push({ label: 'Supprimer la facture', icon: 'trash', run: removeInvoice, danger: true });
     if (doc.type === 'RF') {
       actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/retours/${doc.id}/modifier`) });
       actions.push({ label: 'Supprimer (retour en stock)', icon: 'trash', run: remove, danger: true });
