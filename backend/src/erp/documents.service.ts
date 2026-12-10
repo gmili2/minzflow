@@ -314,9 +314,16 @@ export class DocumentsService {
       if (d.type === 'AVOIR') throw bad('Un avoir ne se supprime pas');
       const invoice = d.type === 'FACTURE' || d.type === 'FA';
       if (invoice && ctx.role !== 'ADMIN') throw new ForbiddenException('Seul l\'administrateur peut supprimer une facture');
-      if (d.paidAmount > 0) throw bad('Document réglé : supprimez d\'abord les paiements');
-      if (invoice && (await t.document.count({ where: { sourceId: d.id, tenantId: ctx.tenantId } }))) {
-        throw bad(d.type === 'FACTURE' ? 'Un avoir est lié à cette facture : elle ne peut plus être supprimée' : 'Des bons de retour sont liés à cette facture : supprimez-les d\'abord');
+      // Facture : supprimable par l'administrateur dans tous les états. Ses paiements partent avec elle (cascade),
+      // et les avoirs / bons de retour qui en découlent sont supprimés aussi (stock rétabli).
+      if (!invoice && d.paidAmount > 0) throw bad('Document réglé : supprimez d\'abord les paiements');
+      if (invoice) {
+        const children = await t.document.findMany({ where: { sourceId: d.id, tenantId: ctx.tenantId }, orderBy: { number: 'desc' } });
+        for (const c of children) {
+          if (c.stockApplied) await this.unapply(t, ctx, c, `Suppression ${c.number} (facture ${d.number} supprimée)`);
+          await t.document.delete({ where: { id: c.id } });
+          await this.releaseNumber(t, ctx, c);
+        }
       }
       if (d.type === 'BL' && d.status === 'FACTURE') throw bad('Bon déjà facturé');
       if ((d.type === 'DEVIS' || d.type === 'DP') && d.status === 'CONVERTI') throw bad(`${DOC_LABEL[d.type]} déjà converti(e)`);
@@ -325,21 +332,24 @@ export class DocumentsService {
       if (d.stockApplied) await this.unapply(t, ctx, d, `Suppression ${d.number}`);
       // Le document d'origine redevient disponible (commande ← réception supprimée).
       if (d.type === 'BR' && d.sourceId) await t.document.updateMany({ where: { id: d.sourceId, tenantId: ctx.tenantId, type: 'BC', status: 'RECU' }, data: { status: 'COMMANDE' } });
-      // Facture supprimée : le document d'origine redevient facturable (sauf facture déjà annulée, déjà remise en état).
-      if (invoice && d.sourceId && d.status !== 'ANNULEE') {
+      // Facture supprimée : le document d'origine redevient facturable.
+      if (invoice && d.sourceId) {
         const back: Partial<Record<DocType, string>> = d.type === 'FACTURE' ? { DEVIS: 'ACCEPTE', BL: 'LIVRE' } : { BR: 'RECU', BC: 'COMMANDE' };
         const src = await t.document.findFirst({ where: { id: d.sourceId, tenantId: ctx.tenantId }, select: { type: true } });
         if (src && back[src.type]) await t.document.update({ where: { id: d.sourceId }, data: { status: back[src.type] } });
       }
       await t.document.delete({ where: { id: d.id } });
       // Si c'était la dernière facture numérotée, son numéro est réutilisé : pas de trou dans la numérotation.
-      if (invoice) {
-        const key = `${d.type}-${d.date.getUTCFullYear()}`;
-        const n = Number(d.number.split('-').pop());
-        await t.counter.updateMany({ where: { tenantId: ctx.tenantId, key, value: n }, data: { value: { decrement: 1 } } });
-      }
+      if (invoice) await this.releaseNumber(t, ctx, d);
       return { number: d.number };
     });
+  }
+
+  /** Document supprimé : si c'était le dernier numéro attribué, il sera réutilisé (pas de trou dans la numérotation). */
+  private async releaseNumber(t: Tx, ctx: Ctx, d: { type: DocType; number: string; date: Date }) {
+    const key = `${d.type}-${d.date.getUTCFullYear()}`;
+    const n = Number(d.number.split('-').pop());
+    await t.counter.updateMany({ where: { tenantId: ctx.tenantId, key, value: n }, data: { value: { decrement: 1 } } });
   }
 
   /* ───────────── Paiements ───────────── */

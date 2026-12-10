@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../lib/api';
+import { api, del } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { csvMoney, downloadCsv, KIND, presets, type DocKind, type DocRow } from '../lib/docs';
 import { dh, fdate, norm, statusOf } from '../lib/format';
-import { Icon, PageHead, Pill, Spinner, useData, usePager } from '../lib/ui';
+import { Icon, PageHead, Pill, Spinner, useData, usePager, useToast } from '../lib/ui';
 
 export default function DocList({ kind }: { kind: string }) {
   const cfg = KIND[kind as DocKind];
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  const notify = useToast();
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const [tab, setTab] = useState(sp.get('f') ?? 'all');
@@ -17,7 +18,7 @@ export default function DocList({ kind }: { kind: string }) {
   const [party, setParty] = useState('');
   const [q, setQ] = useState('');
   const seg = cfg.seg;
-  const { data, error, loading } = useData(() => api<DocRow[]>(`/documents/${seg}?` + new URLSearchParams({ ...(from && { from }), ...(to && { to }) })), [seg, from, to]);
+  const { data, error, loading, reload } = useData(() => api<DocRow[]>(`/documents/${seg}?` + new URLSearchParams({ ...(from && { from }), ...(to && { to }) })), [seg, from, to]);
 
   const rows = data ?? [];
   const parties = useMemo(() => [...new Map(rows.filter((r) => r.party).map((r) => [r.party!.id, r.party!.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [rows]);
@@ -31,6 +32,20 @@ export default function DocList({ kind }: { kind: string }) {
   const paid = tabRows.reduce((s, r) => s + (r.displayStatus === 'ANNULEE' ? 0 : r.paidAmount), 0);
   const pr = presets();
   const curPreset = pr.find((p) => p.from === from && p.to === to)?.id;
+
+  // L'administrateur peut supprimer une facture (vente ou achat) dans tous les états, directement depuis la liste.
+  const canDelete = me?.role === 'ADMIN' && (cfg.type === 'FACTURE' || cfg.type === 'FA');
+  const cols = `1.1fr 1.6fr 1.6fr 1fr 1fr 1fr ${canDelete ? 156 : 110}px`;
+  const removeInvoice = async (r: DocRow) => {
+    const notes = [
+      r.paidAmount > 0 ? `• les ${sup ? 'règlements' : 'paiements'} enregistrés (${dh(r.paidAmount)}) seront supprimés et retirés de la trésorerie` : '',
+      sup ? '• les bons de retour liés seront aussi supprimés' : r.displayStatus === 'ANNULEE' ? '• l’avoir lié sera aussi supprimé' : '',
+      '• le stock est rétabli et le document d’origine (devis, bon…) redevient facturable',
+    ].filter(Boolean).join('\n');
+    if (!confirm(`Supprimer définitivement la facture ${r.number} ?\n\nCette action est irréversible :\n${notes}`)) return;
+    try { await del('/document/' + r.id); notify(`Facture ${r.number} supprimée`); reload(); }
+    catch (e) { alert((e as Error).message); }
+  };
 
   const exportCsv = () => downloadCsv(`${kind}.csv`, [
     ['Numéro', 'Date', cfg.party === 'client' ? 'Client' : 'Fournisseur', 'Objet', 'Total HT', 'TVA', 'Total TTC', 'Payé', 'Statut'],
@@ -76,11 +91,11 @@ export default function DocList({ kind }: { kind: string }) {
         {error && <div className="err">{error}</div>}
         {loading && !data ? <Spinner /> : (
           <div className="tbl">
-            <div className="tr th" style={{ gridTemplateColumns: '1.1fr 1.6fr 1.6fr 1fr 1fr 1fr 110px' }}>
+            <div className="tr th" style={{ gridTemplateColumns: cols }}>
               <span>#</span><span>{cfg.party === 'client' ? 'Client' : 'Fournisseur'}</span><span>Objet</span><span className="num">Montant TTC</span><span>Statut</span><span>Date</span><span style={{ textAlign: 'right' }}>Actions</span>
             </div>
             {slice.map((r) => (
-              <div key={r.id} className="tr clickable" style={{ gridTemplateColumns: '1.1fr 1.6fr 1.6fr 1fr 1fr 1fr 110px' }} onClick={() => nav(`/${kind}/${r.id}`)}>
+              <div key={r.id} className="tr clickable" style={{ gridTemplateColumns: cols }} onClick={() => nav(`/${kind}/${r.id}`)}>
                 <span style={{ fontWeight: 600 }}>{r.number}</span>
                 <b>{r.party?.name ?? '—'}</b>
                 <span className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.subject ?? `${r.lines} ligne${r.lines > 1 ? 's' : ''}`}</span>
@@ -90,6 +105,7 @@ export default function DocList({ kind }: { kind: string }) {
                 <span className="row-act" onClick={(e) => e.stopPropagation()}>
                   <button className="mini" title="Imprimer / PDF" aria-label={`Imprimer ${r.number}`} onClick={() => window.open('/imprimer/' + r.id, '_blank')}><Icon name="print" size={16} /></button>
                   <button className="mini" title="Ouvrir" aria-label={`Ouvrir ${r.number}`} onClick={() => nav(`/${kind}/${r.id}`)}><Icon name="right" size={16} /></button>
+                  {canDelete && <button className="mini del" title="Supprimer la facture" aria-label={`Supprimer ${r.number}`} onClick={() => removeInvoice(r)}><Icon name="trash" size={16} /></button>}
                 </span>
               </div>
             ))}

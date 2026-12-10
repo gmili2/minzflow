@@ -48,8 +48,14 @@ export default function DocView() {
   const remove = () => { if (confirm(`Supprimer définitivement ${doc.number} ?`)) run(() => del('/document/' + doc.id), `${doc.number} supprimé`, () => `/${kind}`); };
   const removeInvoice = () => {
     const what = doc.type === 'FA' ? 'la facture d’achat' : 'la facture';
-    const stock = doc.stockApplied ? (doc.type === 'FA' ? '\n• les articles entrés avec cette facture ressortiront du stock' : '\n• les articles sortis avec cette facture reviendront en stock') : '';
-    if (confirm(`Supprimer définitivement ${what} ${doc.number} ?\n\nCette action est irréversible :\n• la facture disparaît des listes, du crédit et des statistiques${stock}\n• le document d’origine (devis, bon…) redevient facturable`)) {
+    const notes = [
+      '• la facture disparaît des listes, du crédit et des statistiques',
+      doc.paidAmount > 0 ? `• ${doc.type === 'FA' ? 'les règlements' : 'les paiements'} enregistrés (${dh(doc.paidAmount)}) seront supprimés et retirés de la trésorerie` : '',
+      doc.status === 'ANNULEE' || doc.type === 'FA' ? `• ${doc.type === 'FA' ? 'les bons de retour liés' : 'l’avoir lié'} sera aussi supprimé, s’il existe` : '',
+      doc.stockApplied ? (doc.type === 'FA' ? '• les articles entrés avec cette facture ressortiront du stock' : '• les articles sortis avec cette facture reviendront en stock') : '',
+      '• le document d’origine (devis, bon…) redevient facturable',
+    ].filter(Boolean).join('\n');
+    if (confirm(`Supprimer définitivement ${what} ${doc.number} ?\n\nCette action est irréversible :\n${notes}`)) {
       run(() => del('/document/' + doc.id), `${TYPE_LABEL[doc.type]} ${doc.number} supprimée`, () => `/${kind}`);
     }
   };
@@ -104,8 +110,8 @@ export default function DocView() {
       if (rest > 0) actions.push({ label: 'Enregistrer un paiement', icon: 'cash', run: () => setPay({ amount: fromCents(rest), method: 'VIREMENT', date: todayISO(), reference: '' }), primary: true });
       if (doc.paidAmount === 0) actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/factures/${doc.id}/modifier`) });
       if (doc.paidAmount === 0) actions.push({ label: 'Annuler par avoir', icon: 'undo', run: cancel, danger: true });
-      if (isAdmin && doc.paidAmount === 0) actions.push({ label: 'Supprimer la facture', icon: 'trash', run: removeInvoice, danger: true });
     }
+    if (doc.type === 'FACTURE' && isAdmin) actions.push({ label: 'Supprimer la facture', icon: 'trash', run: removeInvoice, danger: true });
     if (doc.type === 'DP') {
       if (doc.status !== 'CONVERTI' && doc.status !== 'REFUSE') actions.push({ label: 'Transformer en bon de commande', icon: 'bag', run: () => convert('BC'), primary: true });
       if (doc.status === 'BROUILLON') actions.push({ label: 'Marquer comme envoyée', icon: 'send', run: () => status('ENVOYE', 'Demande marquée comme envoyée') });
@@ -146,7 +152,7 @@ export default function DocView() {
       if (doc.paidAmount === 0) actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/factures-achat/${doc.id}/modifier`) });
       if (doc.paidAmount === 0) actions.push({ label: 'Annuler la facture', icon: 'x', run: cancelPurchase, danger: true });
     }
-    if (doc.type === 'FA' && isAdmin && doc.paidAmount === 0) actions.push({ label: 'Supprimer la facture', icon: 'trash', run: removeInvoice, danger: true });
+    if (doc.type === 'FA' && isAdmin) actions.push({ label: 'Supprimer la facture', icon: 'trash', run: removeInvoice, danger: true });
     if (doc.type === 'RF') {
       actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/retours/${doc.id}/modifier`) });
       actions.push({ label: 'Supprimer (retour en stock)', icon: 'trash', run: remove, danger: true });
