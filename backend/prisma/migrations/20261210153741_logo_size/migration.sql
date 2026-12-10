@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `tenants` ADD COLUMN `logoSize` INTEGER NOT NULL DEFAULT 100;

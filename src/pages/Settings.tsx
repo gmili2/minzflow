@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Avatar } from '../components/Shell';
 import CompanyFields, { fromForm, toForm, type CompanyForm } from '../components/CompanyFields';
-import type { Company } from '../components/DocSheet';
+import { logoStyle, type Company } from '../components/DocSheet';
 import { api, del, patch, post, upload, type Me } from '../lib/api';
 import { applyBrand, useAuth } from '../lib/auth';
 import { Icon, PageHead, Spinner, useToast } from '../lib/ui';
@@ -15,8 +15,9 @@ export default function Settings() {
   const [name, setName] = useState(me?.name ?? '');
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [err, setErr] = useState('');
+  const [logoSize, setLogoSize] = useState(100);
 
-  useEffect(() => { api<Company & { slug: string }>('/company').then((c) => { setCo(c); setF(toForm(c)); }).catch((e: Error) => setErr(e.message)); }, []);
+  useEffect(() => { api<Company & { slug: string }>('/company').then((c) => { setCo(c); setF(toForm(c)); setLogoSize(c.logoSize ?? 100); }).catch((e: Error) => setErr(e.message)); }, []);
   useEffect(() => () => applyBrand(me?.tenant?.primaryColor), [me]);
 
   const refreshMe = async () => setMe(await api<Me>('/me'));
@@ -28,6 +29,9 @@ export default function Settings() {
   const sendLogo = async (file?: File) => {
     if (!file) return;
     try { await upload('/company/logo', file); setCo(await api('/company')); await refreshMe(); notify('Logo mis à jour'); } catch (e) { notify((e as Error).message); }
+  };
+  const saveLogoSize = async () => {
+    try { const c = await patch<Company & { slug: string }>('/company', { logoSize }); setCo(c); notify(`Taille du logo enregistrée (${logoSize} %)`); } catch (e) { notify((e as Error).message); }
   };
   const sendAvatar = async (file?: File) => {
     if (!file) return;
@@ -79,6 +83,27 @@ export default function Settings() {
               <div className="logo-prev">{co.logoUrl ? <img src={co.logoUrl} alt="Logo" /> : 'Aucun logo'}</div>
               {admin && <div><label htmlFor="logo" className="btn btn-ghost"><Icon name="upload" size={18} />Changer le logo</label><input id="logo" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => sendLogo(e.target.files?.[0])} /><p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>PNG, JPG ou WebP, 3 Mo max. Fond transparent conseillé.</p></div>}
             </div>
+            {co.logoUrl && (
+              <div className="logo-size">
+                <div className="logo-size-ctl">
+                  <b>Taille du logo sur les documents imprimés</b>
+                  <p className="muted" style={{ fontSize: 12.5, margin: '2px 0 10px' }}>Factures, devis, bons… L'aperçu à droite est à l'échelle de l'en-tête.</p>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                    <span className="muted" style={{ fontSize: 13 }}>A</span>
+                    <input type="range" min={50} max={200} step={5} value={logoSize} disabled={!admin} aria-label="Taille du logo" onChange={(e) => setLogoSize(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--brand)' }} />
+                    <span className="muted" style={{ fontSize: 18 }}>A</span>
+                    <b style={{ minWidth: 52, textAlign: 'right' }}>{logoSize} %</b>
+                  </div>
+                  {admin && (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                      <button className="btn btn-green" onClick={saveLogoSize} disabled={logoSize === (co.logoSize ?? 100)}>Enregistrer la taille</button>
+                      {logoSize !== 100 && <button className="btn btn-ghost" onClick={() => setLogoSize(100)}>Taille standard</button>}
+                    </div>
+                  )}
+                </div>
+                <div className="logo-size-prev" aria-label="Aperçu de l'en-tête"><img src={co.logoUrl} alt="" style={logoStyle(logoSize)} /></div>
+              </div>
+            )}
             <CompanyFields f={f} set={(x) => { setF(x); applyBrand(x.primaryColor); }} disabled={!admin} />
             {admin && <div className="modal-f"><button className="btn btn-green" onClick={saveCompany}>Enregistrer la fiche société</button></div>}
           </>

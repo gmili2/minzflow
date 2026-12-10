@@ -27,6 +27,7 @@ export class TenantInfoDto {
   @IsOptional() @IsInt() @Min(1) @Max(365) quoteDays?: number;
   @IsOptional() @emptyToNull() @IsString() @MaxLength(2000) footer?: string | null;
   @IsOptional() @IsInt() openingCash?: number;
+  @IsOptional() @IsInt() @Min(50, { message: 'Taille du logo : 50 % minimum' }) @Max(200, { message: 'Taille du logo : 200 % maximum' }) logoSize?: number;
 }
 
 export class SuperTenantDto extends TenantInfoDto {
@@ -34,7 +35,7 @@ export class SuperTenantDto extends TenantInfoDto {
 }
 
 export const TENANT_PUBLIC = {
-  id: true, name: true, slug: true, logoUrl: true, primaryColor: true, legalForm: true, ice: true, rc: true, ifiscal: true, patente: true,
+  id: true, name: true, slug: true, logoUrl: true, logoSize: true, primaryColor: true, legalForm: true, ice: true, rc: true, ifiscal: true, patente: true,
   cnss: true, capital: true, address: true, city: true, phone: true, email: true, website: true, bankName: true, rib: true,
   tvaDefault: true, paymentDays: true, quoteDays: true, footer: true, openingCash: true, active: true, createdAt: true,
 } as const;

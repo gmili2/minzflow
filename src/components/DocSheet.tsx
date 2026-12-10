@@ -5,10 +5,13 @@ import { dh, fdate, PAY_METHODS } from '../lib/format';
 import { amountInWords } from '../lib/words';
 
 export type Company = {
-  name: string; logoUrl: string | null; primaryColor: string; legalForm: string | null; ice: string | null; rc: string | null; ifiscal: string | null;
+  name: string; logoUrl: string | null; logoSize?: number; primaryColor: string; legalForm: string | null; ice: string | null; rc: string | null; ifiscal: string | null;
   patente: string | null; cnss: string | null; capital: string | null; address: string | null; city: string | null; phone: string | null; email: string | null;
   website: string | null; bankName: string | null; rib: string | null; footer: string | null; tvaDefault: number; paymentDays: number; quoteDays: number; openingCash: number;
 };
+/** Taille du logo d'en-tête : % de la taille standard (112 × 330 px max), réglable dans Paramètres. */
+export const logoStyle = (pct = 100) => ({ maxHeight: Math.round(112 * pct / 100), maxWidth: Math.round(330 * pct / 100) });
+
 export type Party = { id: string; name: string; ice: string | null; city: string | null; address: string | null; email: string | null; phone: string | null; contact: string | null };
 export type FullDoc = {
   id: string; type: string; number: string; status: string; displayStatus: string; date: string; dueDate: string | null; subject: string | null; notes: string | null;
@@ -101,7 +104,7 @@ export default function DocSheet({ doc, co }: { doc: FullDoc; co: Company }) {
     <div className="sheet fx">
       {co.logoUrl && <img className={'fx-watermark' + (darkLogo ? ' dark' : '')} src={co.logoUrl} alt="" />}
       <div className="fx-top">
-        {co.logoUrl ? <img className="fx-logo" src={co.logoUrl} alt={co.name} /> : <b className="fx-name" style={{ color: band }}>{co.name}</b>}
+        {co.logoUrl ? <img className="fx-logo" src={co.logoUrl} alt={co.name} style={logoStyle(co.logoSize)} /> : <b className="fx-name" style={{ color: band }}>{co.name}</b>}
         {paid && <span className="stamp">{SUP.includes(doc.type) ? 'RÉGLÉE' : 'PAYÉE'}</span>}
         {doc.type === 'AVOIR' && <span className="stamp" style={{ borderColor: '#5B21B6', color: '#5B21B6' }}>AVOIR</span>}
       </div>

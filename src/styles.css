@@ -263,6 +263,10 @@ textarea.inp{height:auto;min-height:80px;padding:10px 12px;resize:vertical}
 .color-in{width:56px;height:44px;border:1px solid var(--inb);border-radius:10px;padding:2px;background:var(--card)}
 .logo-prev{width:96px;height:96px;border-radius:16px;border:1px dashed var(--inb);display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--soft);color:var(--muted);font-size:12px;text-align:center}
 .logo-prev img{width:100%;height:100%;object-fit:contain}
+.logo-size{display:flex;gap:18px;flex-wrap:wrap;align-items:stretch;margin-bottom:18px;padding:14px;border:1px solid var(--border);border-radius:14px}
+.logo-size-ctl{flex:1 1 260px}
+.logo-size-prev{flex:1 1 340px;min-height:130px;background:#fff;border-radius:10px;padding:14px;display:flex;align-items:flex-start;overflow:auto}
+.logo-size-prev img{object-fit:contain}
 .section-t{font-size:15px;font-weight:700;margin:6px 0 2px;grid-column:1/-1;padding-top:8px;border-top:1px solid var(--line)}
 .section-t:first-child{border-top:0;padding-top:0}
 .tenant-card{display:flex;gap:14px;align-items:center}
