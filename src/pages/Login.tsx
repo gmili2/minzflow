@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { InstallButton } from '../lib/install';
 import { Icon } from '../lib/ui';
 
 export default function Login() {
@@ -52,6 +53,7 @@ export default function Login() {
           </label>
           <button className="btn btn-green btn-block" disabled={busy}>{busy ? 'Connexion…' : 'Se connecter'}</button>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>Mot de passe oublié ? Contactez l'administrateur de votre entreprise.</p>
+          <InstallButton variant="block" />
         </form>
       </div>
     </div>

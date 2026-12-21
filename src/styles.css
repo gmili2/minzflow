@@ -409,3 +409,13 @@ textarea{font-family:inherit}
 .slip-note{margin:20px 0 0;font-size:11px;color:#64748B;text-align:center}
 @media (max-width:700px){.slip{padding:18px 14px}.slip-box{grid-template-columns:1fr 1fr}.slip-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media print{.slip .pay-net{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* Installation de l'application */
+.install-top{gap:6px}
+@media (max-width:700px){.install-top{width:44px;padding:0;justify-content:center}.install-txt{display:none}}
+.inst-head{display:flex;gap:14px;align-items:center;margin-bottom:16px;font-size:14.5px;line-height:1.5}
+.inst-head img{border-radius:14px;flex:none}
+.inst-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.inst-step{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;line-height:1.6}
+.inst-n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;font-weight:800;font-size:14px;display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
+.inst-k{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:8px;background:var(--soft);border:1px solid var(--border);font-weight:700;white-space:nowrap;vertical-align:baseline}

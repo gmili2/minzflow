@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { PAGE_OF_TYPE, TYPE_LABEL } from '../lib/docs';
 import { initials } from '../lib/format';
+import { InstallButton } from '../lib/install';
 import { Icon } from '../lib/ui';
 
 type Notif = { kind: string; title: string; sub: string; page: string; id?: string };
@@ -194,6 +195,7 @@ export default function Shell({ theme, setTheme }: { theme: 'light' | 'dark'; se
             )}
           </div>
           <div className="top-right">
+            <InstallButton />
             <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
             <div style={{ position: 'relative' }}>
               <button className="icon-btn" onClick={() => setDrop(drop === 'notif' ? null : 'notif')} aria-label={`Alertes (${notifs.length})`}>
@@ -222,6 +224,7 @@ export default function Shell({ theme, setTheme }: { theme: 'light' | 'dark'; se
                   <div style={{ padding: '8px 12px' }}><b>{me.name}</b><div className="muted" style={{ fontSize: 13 }}>{me.email}</div></div>
                   <div className="drop-sep" />
                   <button className="drop-item" onClick={() => nav('/parametres')}><Icon name="settings" size={18} />Mon profil et paramètres</button>
+                  <InstallButton variant="menu" onDone={() => setDrop(null)} />
                   <button className="drop-item" onClick={() => signOut()}><Icon name="logout" size={18} />Se déconnecter</button>
                 </div>
               )}
