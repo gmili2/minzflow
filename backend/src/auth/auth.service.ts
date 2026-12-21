@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Role } from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { READ, ROLE_LABEL, WRITE, type TenantRole } from '../common/access';
+import { modulesFor, ROLE_LABEL, type TenantRole } from '../common/access';
 import { AppError } from '../common/http';
 import { hashPassword, verifyPassword } from '../common/password';
 import { PrismaService } from '../prisma.service';
@@ -13,12 +13,12 @@ type Meta = { userAgent?: string; ip?: string };
 
 const USER_SELECT = {
   id: true, email: true, name: true, role: true, avatarUrl: true, active: true, passwordHash: true,
-  tenant: { select: { id: true, name: true, logoUrl: true, primaryColor: true, active: true } },
+  tenant: { select: { id: true, name: true, logoUrl: true, primaryColor: true, active: true, staffEnabled: true } },
 } as const;
 
 type LoadedUser = {
   id: string; email: string; name: string; role: Role; avatarUrl: string | null; active: boolean;
-  tenant: { id: string; name: string; logoUrl: string | null; primaryColor: string; active: boolean } | null;
+  tenant: { id: string; name: string; logoUrl: string | null; primaryColor: string; active: boolean; staffEnabled: boolean } | null;
 };
 
 /** Profil renvoyé au front : identité, entreprise (logo, couleur) et droits par module. */
@@ -27,7 +27,7 @@ export function publicUser(u: LoadedUser) {
   return {
     id: u.id, email: u.email, name: u.name, role: u.role, roleLabel: ROLE_LABEL[u.role], avatarUrl: u.avatarUrl,
     tenant: u.tenant ? { id: u.tenant.id, name: u.tenant.name, logoUrl: u.tenant.logoUrl, primaryColor: u.tenant.primaryColor } : null,
-    read: r ? READ[r] : [], write: r ? WRITE[r] : [],
+    read: r && u.tenant ? modulesFor(r, 'read', u.tenant) : [], write: r && u.tenant ? modulesFor(r, 'write', u.tenant) : [],
   };
 }
 

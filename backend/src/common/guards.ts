@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { Role } from '@prisma/client';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma.service';
-import { can, type Module } from './access';
+import { can, type Module, OPTIONAL } from './access';
 import { ANY_TENANT_USER, type Ctx, IS_PUBLIC, PERM, SUPER } from './decorators';
 
 /** Guard global : toute route exige un JWT d'accès valide, sauf @Public(). */
@@ -47,7 +47,7 @@ export class AccessGuard implements CanActivate {
     if (!req.user) throw new UnauthorizedException('Authentification requise');
     const user = await this.prisma.user.findUnique({
       where: { id: req.user.id },
-      select: { id: true, role: true, active: true, name: true, tenantId: true, tenant: { select: { active: true } } },
+      select: { id: true, role: true, active: true, name: true, tenantId: true, tenant: { select: { active: true, staffEnabled: true } } },
     });
     if (!user || !user.active) throw new UnauthorizedException('Compte désactivé');
 
@@ -57,7 +57,8 @@ export class AccessGuard implements CanActivate {
     }
     if (user.role === 'SUPERADMIN' || !user.tenantId || !user.tenant) throw new ForbiddenException('Aucune entreprise associée à ce compte');
     if (!user.tenant.active) throw new ForbiddenException('Espace entreprise suspendu. Contactez le support MizanFlow.');
-    if (perm && !can(user.role, perm.module, perm.mode)) {
+    if (perm && OPTIONAL[perm.module] && !user.tenant[OPTIONAL[perm.module]!]) throw new ForbiddenException('Module non activé pour cette entreprise. Contactez le support MizanFlow.');
+    if (perm && !can(user.role, perm.module, perm.mode, user.tenant)) {
       throw new ForbiddenException(perm.mode === 'write' ? 'Action non autorisée pour votre rôle' : 'Module non accessible avec votre rôle');
     }
     req.ctx = { userId: user.id, tenantId: user.tenantId, role: user.role, name: user.name };

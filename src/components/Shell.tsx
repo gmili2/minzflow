@@ -58,6 +58,11 @@ const NAV: { id: string; label: string; icon: string; path?: string; mod?: strin
     { id: 'categories', label: 'Catégorie dépense', icon: 'tag', path: '/depenses/categories', mod: 'depenses' },
     { id: 'depenses', label: 'Liste des dépenses', icon: 'wallet', path: '/depenses', mod: 'depenses' },
   ] },
+  { id: 'personnel', label: 'Personnel', icon: 'badge', kids: [
+    { id: 'employes', label: 'Employés', icon: 'users', path: '/personnel', mod: 'personnel' },
+    { id: 'pointage', label: 'Pointage du jour', icon: 'clipboard', path: '/personnel/pointage', mod: 'personnel' },
+    { id: 'paie', label: 'Paie du mois', icon: 'cash', path: '/personnel/paie', mod: 'personnel' },
+  ] },
   { id: 'assistant', label: 'Assistant IA', icon: 'spark', path: '/assistant', mod: 'assistant', hidden: true },
 ];
 /** Page (alertes, recherche) → adresse. */

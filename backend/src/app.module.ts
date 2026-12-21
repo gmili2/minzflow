@@ -18,6 +18,7 @@ import { CreditsController, ExpenseCategoriesController } from './erp/credits.co
 import { ClientsController, SuppliersController } from './erp/parties.controller';
 import { ProductsController } from './erp/products.controller';
 import { StockController } from './erp/stock.controller';
+import { StaffController } from './erp/staff.controller';
 import { StockService } from './erp/stock.service';
 import { TeamController } from './erp/team.controller';
 import { PrismaModule, PrismaService } from './prisma.service';
@@ -55,6 +56,7 @@ class HealthController {
   controllers: [
     HealthController, AuthController, SuperController, DocumentsController, ClientsController, SuppliersController,
     ProductsController, StockController, FinanceController, InsightsController, TeamController, ExpenseCategoriesController, CreditsController,
+    StaffController,
   ],
   providers: [
     AuthService, DocumentsService, TreasuryService, StockService,

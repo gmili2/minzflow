@@ -51,6 +51,29 @@ enum CashType {
   OUT
 }
 
+/// Personnel : base du taux de rémunération (par jour, par mois ou par heure).
+enum PayType {
+  JOUR
+  MOIS
+  HEURE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  DEMI
+  ABSENT
+  CONGE
+  MALADIE
+  FERIE
+}
+
+/// AVANCE : argent remis à l'employé (dépense immédiate, déduite de la paie). PRIME : ajoutée. RETENUE : déduite.
+enum PayAdjustKind {
+  AVANCE
+  PRIME
+  RETENUE
+}
+
 model Tenant {
   id           String   @id @default(cuid())
   name         String   @db.VarChar(120)
@@ -79,6 +102,8 @@ model Tenant {
   footer       String?  @db.Text
   openingCash  Int      @default(0)
   active       Boolean  @default(true)
+  /// Module Personnel (pointage, avances, paie) activé par le super-administrateur.
+  staffEnabled Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -96,6 +121,10 @@ model Tenant {
   warehouses        Warehouse[]
   vouchers          StockVoucher[]
   expenseCategories ExpenseCategory[]
+  employees         Employee[]
+  attendances       Attendance[]
+  payAdjusts        PayAdjust[]
+  payslips          Payslip[]
 
   @@map("tenants")
 }
@@ -291,19 +320,21 @@ model Payment {
 }
 
 model Expense {
-  id         String    @id @default(cuid())
+  id         String     @id @default(cuid())
   tenantId   String
-  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  date       DateTime  @db.Date
-  label      String    @db.VarChar(200)
-  category   String    @db.VarChar(60)
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date       DateTime   @db.Date
+  label      String     @db.VarChar(200)
+  category   String     @db.VarChar(60)
   amount     Int
-  tvaAmount  Int       @default(0)
+  tvaAmount  Int        @default(0)
   supplierId String?
-  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  method     PayMethod @default(ESPECES)
-  reference  String?   @db.VarChar(80)
-  createdAt  DateTime  @default(now())
+  supplier   Supplier?  @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  method     PayMethod  @default(ESPECES)
+  reference  String?    @db.VarChar(80)
+  createdAt  DateTime   @default(now())
+  payslip    Payslip?
+  payAdjust  PayAdjust?
 
   @@index([tenantId, date])
   @@map("expenses")
@@ -432,4 +463,99 @@ model ExpenseCategory {
 
   @@unique([tenantId, name])
   @@map("expense_categories")
+}
+
+/**
+ * ───────────── Personnel ─────────────
+ */
+
+model Employee {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String    @db.VarChar(120)
+  cin         String?   @db.VarChar(20)
+  phone       String?   @db.VarChar(40)
+  position    String?   @db.VarChar(80)
+  hiredAt     DateTime? @db.Date
+  payType     PayType   @default(JOUR)
+  /// Taux en centimes : par jour (JOUR), par mois (MOIS) ou par heure (HEURE).
+  rate        Int
+  hoursPerDay Int       @default(8)
+  /// Jours de repos : numéros séparés par des virgules (0 = dimanche … 6 = samedi).
+  restDays    String    @default("0") @db.VarChar(20)
+  active      Boolean   @default(true)
+  note        String?   @db.VarChar(500)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  attendances Attendance[]
+  adjusts     PayAdjust[]
+  payslips    Payslip[]
+
+  @@index([tenantId])
+  @@map("employees")
+}
+
+model Attendance {
+  id         String           @id @default(cuid())
+  tenantId   String
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime         @db.Date
+  status     AttendanceStatus
+  /// Heures supplémentaires de la journée.
+  overtime   Decimal          @default(0) @db.Decimal(5, 2)
+  note       String?          @db.VarChar(200)
+
+  @@unique([employeeId, date])
+  @@index([tenantId, date])
+  @@map("attendances")
+}
+
+model PayAdjust {
+  id         String        @id @default(cuid())
+  tenantId   String
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime      @db.Date
+  kind       PayAdjustKind
+  amount     Int
+  label      String?       @db.VarChar(200)
+  method     PayMethod     @default(ESPECES)
+  /// Dépense créée pour une avance (sortie de caisse).
+  expenseId  String?       @unique
+  expense    Expense?      @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  createdAt  DateTime      @default(now())
+
+  @@index([tenantId, employeeId, date])
+  @@map("pay_adjusts")
+}
+
+model Payslip {
+  id         String    @id @default(cuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  /// Mois payé, au format AAAA-MM.
+  month      String    @db.VarChar(7)
+  gross      Int
+  bonuses    Int
+  deductions Int
+  advances   Int
+  net        Int
+  /// Détail du calcul figé au paiement (compteurs, taux, base).
+  detail     Json
+  paidAt     DateTime  @db.Date
+  method     PayMethod @default(ESPECES)
+  expenseId  String?   @unique
+  expense    Expense?  @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  createdAt  DateTime  @default(now())
+
+  @@unique([employeeId, month])
+  @@index([tenantId, month])
+  @@map("payslips")
 }

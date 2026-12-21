@@ -96,6 +96,7 @@ export class FinanceController {
   @Perm('depenses', 'write') @Patch('expenses/:id')
   async editExpense(@TenantCtx() ctx: Ctx, @Param('id') id: string, @Body() dto: ExpenseDto) {
     await this.checkSupplier(ctx, dto.supplierId);
+    await this.checkNotPayroll(ctx, id);
     const { count } = await this.prisma.expense.updateMany({
       where: { id, tenantId: ctx.tenantId }, data: { ...dto, supplierId: dto.supplierId || null, ...(dto.date && { date: day(dto.date) }) },
     });
@@ -105,8 +106,16 @@ export class FinanceController {
 
   @Perm('depenses', 'write') @Delete('expenses/:id') @HttpCode(204)
   async removeExpense(@TenantCtx() ctx: Ctx, @Param('id') id: string) {
+    await this.checkNotPayroll(ctx, id);
     const { count } = await this.prisma.expense.deleteMany({ where: { id, tenantId: ctx.tenantId } });
     if (!count) throw notFound('Dépense introuvable');
+  }
+
+  /** Salaire ou avance enregistré par le module Personnel : se modifie depuis Personnel, pas depuis Dépenses. */
+  private async checkNotPayroll(ctx: Ctx, id: string) {
+    const x = await this.prisma.expense.findFirst({ where: { id, tenantId: ctx.tenantId }, select: { payslip: { select: { id: true } }, payAdjust: { select: { id: true } } } });
+    if (x?.payslip) throw bad('Cette dépense est une paie du module Personnel : annulez la paie depuis Personnel → Paie du mois');
+    if (x?.payAdjust) throw bad('Cette dépense est une avance sur salaire : supprimez-la depuis la fiche de l’employé (Personnel)');
   }
 
   private async checkSupplier(ctx: Ctx, id?: string | null) {

@@ -346,3 +346,66 @@ textarea{font-family:inherit}
 @media (max-width:700px){.sheet.fx{min-height:0;padding:18px 14px}.fx-boxes,.fx-company{grid-template-columns:1fr}.fx-boxes>div+div{border-left:0;border-top:1px solid #E3E6EA}.fx-table{overflow-x:auto}.fx-tr{min-width:640px}.fx-tot{min-width:0;width:100%}}
 @media print{.sheet.fx{box-sizing:border-box;min-height:296mm;padding:12mm}.fx-table{break-inside:auto}.fx-tr{break-inside:avoid}}
 .fx-company>div+div .fx-grid{grid-template-columns:auto}
+
+/* ───────── Personnel : pointage, calendrier, paie ───────── */
+.grid-eq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+@media (max-width:1100px){.grid-eq{grid-template-columns:minmax(0,1fr)}}
+.month-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+.att-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-bottom:20px}
+.att-stat{border-radius:16px;padding:14px 12px;text-align:center;display:flex;flex-direction:column;gap:4px}
+.att-stat b{font-size:26px;line-height:1.1}
+.att-stat span{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.cal-h{padding:10px 4px;text-align:center;font-size:12.5px;font-weight:700;color:var(--muted);background:var(--soft);border-bottom:1px solid var(--border);text-transform:uppercase}
+.cal-d{min-height:84px;padding:8px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--card);color:var(--text);display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;font:inherit}
+.cal-d:nth-child(7n){border-right:0}
+.cal-d:not(:disabled):hover{background:var(--brand-tint)}
+.cal-d:disabled{opacity:1;cursor:default}
+.cal-d:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.cal-d.rest{background:var(--soft)}
+.cal-d.future .cal-n{color:var(--muted)}
+.cal-d.today .cal-n{background:var(--brand);color:#fff;border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center}
+.empty-d{background:var(--soft)}
+.cal-n{font-size:13.5px;font-weight:700;color:var(--text2)}
+.cal-p{padding:3px 8px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-short{display:none}
+.cal-rest{font-size:11.5px;color:var(--muted)}
+.cal-ot{font-size:11.5px;font-weight:700;color:var(--warn)}
+@media (max-width:700px){.cal-d{min-height:58px;padding:5px;gap:4px;align-items:center}.cal-long,.cal-rest{display:none}.cal-short{display:inline}.cal-p{padding:2px 7px}.cal-h{font-size:11px;padding:8px 0}.cal-ot{font-size:10px}}
+.att-pick{display:flex;flex-wrap:wrap;gap:8px}
+.att-opt{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--inb);background:var(--card);color:var(--text2);font-size:14px;font-weight:600}
+.att-opt.sm{min-height:38px;padding:0 10px;font-size:13px}
+.att-opt.on{border-color:transparent;font-weight:800}
+.att-opt.on.p-green{background:#DCFCE7;color:#166534}.att-opt.on.p-orange{background:#FFEDD5;color:#9A3412}.att-opt.on.p-red{background:#FEE2E2;color:#991B1B}
+.att-opt.on.p-blue{background:#DBEAFE;color:#1E40AF}.att-opt.on.p-purple{background:#EDE9FE;color:#5B21B6}.att-opt.on.p-gray{background:#E2E8F0;color:#334155}
+.att-opt.on{box-shadow:inset 0 0 0 2px currentColor}
+.dark .att-opt.on.p-green{background:rgba(16,185,129,.18);color:#6EE7B7}.dark .att-opt.on.p-orange{background:rgba(245,158,11,.18);color:#FCD34D}.dark .att-opt.on.p-red{background:rgba(239,68,68,.2);color:#FCA5A5}
+.dark .att-opt.on.p-blue{background:rgba(59,130,246,.2);color:#93C5FD}.dark .att-opt.on.p-purple{background:rgba(139,92,246,.22);color:#C4B5FD}.dark .att-opt.on.p-gray{background:rgba(148,163,184,.18);color:#CBD5E1}
+.att-opt:not(.on):not(:disabled):hover{border-color:var(--brand);color:var(--brand)}
+.day-list{display:flex;flex-direction:column}
+.day-row{display:grid;grid-template-columns:minmax(160px,1fr) auto auto;gap:14px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
+.day-who{flex-direction:column;align-items:flex-start;gap:0;color:var(--text);text-align:left;min-height:0;padding:0}
+.day-ot{display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:600;color:var(--muted)}
+@media (max-width:1000px){.day-row{grid-template-columns:minmax(0,1fr) auto}.day-row .att-pick{grid-column:1/-1;grid-row:2}}
+.pay-box{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.pay-line{display:flex;justify-content:space-between;gap:16px;padding:7px 2px;border-bottom:1px dashed var(--line)}
+.pay-line span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pay-net{background:var(--brand);color:#fff;border-radius:10px;padding:10px 12px;font-weight:800;font-size:16px;border:0;margin-top:8px}
+.pay-net.neg{background:#DC2626}
+.slip{padding:28px 30px;font-size:13px}
+.slip .pay-line{border-bottom-color:#E3E6EA}
+.slip-head{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;border-bottom:2px solid #0F1E33;padding-bottom:16px;margin-bottom:16px}
+.slip-co{margin-top:8px;font-size:12px;line-height:1.5;color:#334155}
+.slip-title{font-size:22px;font-weight:800;letter-spacing:.08em}
+.slip-box{display:grid;grid-template-columns:2fr 1fr 1fr 1.6fr;gap:12px;border:1px solid #E3E6EA;border-radius:8px;padding:12px}
+.slip-kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid #E3E6EA;border-radius:8px;overflow:hidden}
+.slip-kpis div{padding:8px;text-align:center;border-right:1px solid #E3E6EA;display:flex;flex-direction:column;gap:2px;font-size:11px}
+.slip-kpis div:last-child{border-right:0}
+.slip-kpis b{font-size:15px}
+.slip-adj>div{display:grid;grid-template-columns:90px 1fr 130px;gap:10px;padding:6px 2px;border-bottom:1px solid #E3E6EA}
+.slip-sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:34px}
+.slip-sign div{border-top:1px solid #94A3B8;padding-top:8px;min-height:80px;font-weight:700}
+.slip-sign span{font-weight:400;font-size:11.5px;color:#536379}
+.slip-note{margin:20px 0 0;font-size:11px;color:#64748B;text-align:center}
+@media (max-width:700px){.slip{padding:18px 14px}.slip-box{grid-template-columns:1fr 1fr}.slip-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media print{.slip .pay-net{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

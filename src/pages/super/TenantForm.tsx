@@ -7,7 +7,7 @@ import { Icon, Modal, PageHead, Pill, Spinner, useToast } from '../../lib/ui';
 import { SuperTop } from './SuperHome';
 
 type TUser = { id: string; name: string; email: string; role: string; active: boolean; lastLoginAt: string | null };
-type Tenant = Record<string, unknown> & { id: string; slug: string; name: string; logoUrl: string | null; active: boolean; primaryColor: string; users: TUser[] };
+type Tenant = Record<string, unknown> & { id: string; slug: string; name: string; logoUrl: string | null; active: boolean; staffEnabled: boolean; primaryColor: string; users: TUser[] };
 const genPass = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
 
 export default function TenantForm() {
@@ -47,6 +47,11 @@ export default function TenantForm() {
     if (!t) return;
     if (t.active && !confirm(`Suspendre ${t.name} ? Ses utilisateurs ne pourront plus se connecter.`)) return;
     await patch('/super/tenants/' + t.id, { active: !t.active }); await load(); notify(t.active ? 'Espace suspendu' : 'Espace réactivé');
+  };
+  const toggleStaff = async () => {
+    if (!t) return;
+    if (t.staffEnabled && !confirm(`Désactiver le module Personnel pour ${t.name} ? Les données (employés, pointage, paies) sont conservées et réapparaîtront si vous le réactivez.`)) return;
+    try { await patch('/super/tenants/' + t.id, { staffEnabled: !t.staffEnabled }); await load(); notify(t.staffEnabled ? 'Module Personnel désactivé' : 'Module Personnel activé'); } catch (e) { notify((e as Error).message); }
   };
   const remove = async () => {
     if (!t) return;
@@ -137,6 +142,17 @@ export default function TenantForm() {
                       </div>
                     ))}
                   </div>
+                </section>
+                <section className="card">
+                  <div className="card-h"><h2>Modules optionnels</h2></div>
+                  <div style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                    <div>
+                      <b>Personnel</b> <Pill label={t.staffEnabled ? 'Activé' : 'Désactivé'} cls={t.staffEnabled ? 'p-green' : 'p-gray'} />
+                      <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Fiches employés, pointage (présences, absences, congés), avances, primes et paie du mois. Visible par l’administrateur et le comptable.</div>
+                    </div>
+                    <button className={'btn ' + (t.staffEnabled ? 'btn-ghost' : 'btn-green')} onClick={toggleStaff}>{t.staffEnabled ? 'Désactiver' : 'Activer le module'}</button>
+                  </div>
+                  <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Les utilisateurs déjà connectés voient le changement après avoir rechargé la page.</p>
                 </section>
                 <section className="card" style={{ borderColor: '#F3C4C4' }}>
                   <div className="card-h"><h2>Zone sensible</h2></div>

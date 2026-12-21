@@ -29,6 +29,11 @@ const Inventory = lazy(() => import('./pages/stock/Inventory'));
 const Credits = lazy(() => import('./pages/Credits'));
 const CreditDetail = lazy(() => import('./pages/CreditDetail'));
 const ExpenseCategories = lazy(() => import('./pages/ExpenseCategories'));
+const Employees = lazy(() => import('./pages/staff/Employees'));
+const EmployeeView = lazy(() => import('./pages/staff/EmployeeView'));
+const DayAttendance = lazy(() => import('./pages/staff/DayAttendance'));
+const Payroll = lazy(() => import('./pages/staff/Payroll'));
+const PrintPayslip = lazy(() => import('./pages/staff/PrintPayslip'));
 const SuperHome = lazy(() => import('./pages/super/SuperHome'));
 const TenantForm = lazy(() => import('./pages/super/TenantForm'));
 
@@ -72,6 +77,7 @@ export default function App() {
       <Suspense fallback={<Spinner />}>
         <Routes>
           <Route path="/imprimer/:id" element={<PrintDoc />} />
+          <Route path="/imprimer-paie/:id/:month" element={<Need module="personnel"><PrintPayslip /></Need>} />
           <Route element={<Shell theme={theme} setTheme={setTheme} />}>
             <Route index element={<Dashboard />} />
             {Object.entries(PAGE_OF).map(([seg, mod]) => [
@@ -101,6 +107,10 @@ export default function App() {
             <Route path="/credit/detail" element={<Need module="factures"><CreditDetail /></Need>} />
             <Route path="/depenses" element={<Need module="depenses"><Expenses /></Need>} />
             <Route path="/depenses/categories" element={<Need module="depenses"><ExpenseCategories /></Need>} />
+            <Route path="/personnel" element={<Need module="personnel"><Employees /></Need>} />
+            <Route path="/personnel/pointage" element={<Need module="personnel"><DayAttendance /></Need>} />
+            <Route path="/personnel/paie" element={<Need module="personnel"><Payroll /></Need>} />
+            <Route path="/personnel/:id" element={<Need module="personnel"><EmployeeView /></Need>} />
             <Route path="/bilan" element={<Need module="rapports"><Reports /></Need>} />
             <Route path="/utilisateurs" element={<Need module="utilisateurs"><Users /></Need>} />
             <Route path="/assistant" element={<Need module="assistant"><Assistant /></Need>} />

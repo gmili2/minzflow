@@ -32,10 +32,12 @@ export class TenantInfoDto {
 
 export class SuperTenantDto extends TenantInfoDto {
   @IsOptional() @IsBoolean() active?: boolean;
+  /** Module Personnel : seul le super-administrateur l'active. */
+  @IsOptional() @IsBoolean() staffEnabled?: boolean;
 }
 
 export const TENANT_PUBLIC = {
   id: true, name: true, slug: true, logoUrl: true, logoSize: true, primaryColor: true, legalForm: true, ice: true, rc: true, ifiscal: true, patente: true,
   cnss: true, capital: true, address: true, city: true, phone: true, email: true, website: true, bankName: true, rib: true,
-  tvaDefault: true, paymentDays: true, quoteDays: true, footer: true, openingCash: true, active: true, createdAt: true,
+  tvaDefault: true, paymentDays: true, quoteDays: true, footer: true, openingCash: true, active: true, staffEnabled: true, createdAt: true,
 } as const;
