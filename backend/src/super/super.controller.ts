@@ -9,6 +9,11 @@ import { hashPassword } from '../common/password';
 import { SuperTenantDto, TENANT_PUBLIC } from '../common/tenant-info.dto';
 import { MAX_UPLOAD_BYTES, UploadsService } from '../common/uploads.service';
 import { PrismaService } from '../prisma.service';
+import { timingSafeEqual } from 'node:crypto';
+
+/** Code exigé pour supprimer définitivement une entreprise (vérifié uniquement côté serveur). */
+const DELETE_CODE = 'anouaradmincontroll';
+const codeOk = (c: string) => { const a = Buffer.from(c ?? ''), b = Buffer.from(DELETE_CODE); return a.length === b.length && timingSafeEqual(a, b); };
 
 const lower = () => Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value));
 
@@ -160,11 +165,11 @@ export class SuperController {
     return (await this.prisma.user.count({ where: { tenantId, role: 'ADMIN', active: true } })) <= 1;
   }
 
-  /** Supprime définitivement une entreprise et toutes ses données (confirmation : identifiant de l'entreprise). */
+  /** Supprime définitivement une entreprise et toutes ses données (confirmation : code administrateur). */
   @Delete('tenants/:id') @HttpCode(204)
   async remove(@Param('id') id: string, @Body() dto: DeleteDto) {
     const t = await this.ensure(id);
-    if (dto.confirm !== t.slug) throw bad(`Pour confirmer, saisissez l'identifiant « ${t.slug} »`);
+    if (!codeOk(dto.confirm)) throw bad('Code de confirmation incorrect : suppression annulée');
     await this.prisma.tenant.delete({ where: { id } });
     await this.uploads.removeByUrl(t.logoUrl);
   }

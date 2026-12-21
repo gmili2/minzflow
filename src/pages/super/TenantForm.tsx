@@ -50,7 +50,7 @@ export default function TenantForm() {
   };
   const remove = async () => {
     if (!t) return;
-    const c = prompt(`Suppression DÉFINITIVE de ${t.name} et de toutes ses données.\nPour confirmer, saisissez : ${t.slug}`);
+    const c = prompt(`Suppression DÉFINITIVE de ${t.name} et de toutes ses données.\nCette action est irréversible.\n\nPour confirmer, saisissez le code de confirmation administrateur :`);
     if (c === null) return;
     try { await del('/super/tenants/' + t.id, { confirm: c }); notify('Entreprise supprimée'); nav('/super'); } catch (e) { notify((e as Error).message); }
   };
