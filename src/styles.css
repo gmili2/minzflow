@@ -419,3 +419,52 @@ textarea{font-family:inherit}
 .inst-step{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;line-height:1.6}
 .inst-n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;font-weight:800;font-size:14px;display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
 .inst-k{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:8px;background:var(--soft);border:1px solid var(--border);font-weight:700;white-space:nowrap;vertical-align:baseline}
+
+/* Modèle de document « moderne » (par entreprise, choisi par le super-admin) */
+.sheet.mo{position:relative;border-radius:4px;padding:40px 44px 22px;display:flex;flex-direction:column;min-height:1120px;font-size:12px;color:#1F2937;font-family:Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.mo-top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;min-height:90px}
+.mo-logo{max-height:112px;max-width:330px;object-fit:contain}
+.mo-brand{font-size:22px;font-weight:800;color:var(--mo)}
+.mo-title{text-align:right;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.mo-title h1{margin:0 0 6px;font-size:28px;letter-spacing:.5px;font-weight:700;color:var(--mo);opacity:.75}
+.mo-title>b{font-size:15px;color:#374151}
+.mo-title>span{font-size:11.5px;color:#6B7280}.mo-title>span b{color:#4B5563}
+.mo-co{margin-top:34px;display:flex;flex-direction:column;gap:5px;line-height:1.45}
+.mo-co>b{font-size:14px;color:#374151;letter-spacing:.3px}
+.mo-co>div{color:#4B5563;max-width:360px}
+.mo-co>small{color:#9CA3AF;font-size:11.5px}
+.mo-to{align-self:flex-end;width:300px;margin-top:22px;border:1px solid #EEF0F3;background:#FAFBFC;border-radius:4px;padding:10px 16px 14px;display:flex;flex-direction:column;gap:5px}
+.mo-to>small{font-size:9.5px;color:#C0C5CC;letter-spacing:.5px}
+.mo-to>b{font-size:13.5px;color:#1F2937}
+.mo-to>span{font-size:11.5px;color:#6B7280}
+.mo-meta{margin-top:22px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#4B5563;min-height:8px}
+.mo-meta b{color:#374151}
+.mo-table{margin-top:10px}
+.mo-tr{display:grid;align-items:center;border-bottom:1px solid #E5E7EB}
+.mo-tr>span{padding:12px 10px;word-break:break-word}
+.mo-tr>span+span{border-left:1px solid #E5E7EB}
+.mo-th{background:color-mix(in srgb,var(--mo) 72%,#fff);color:#fff;font-weight:700;font-size:11px;letter-spacing:.4px;border:0}
+.mo-th>span{opacity:.92}.mo-th>span+span{border-left:0}
+.mo-ref{color:#6B7280;font-size:11px}
+.mo-des{white-space:pre-line;color:#374151}
+.mo-u{color:#6B7280;font-size:11px}
+.mo .c{text-align:center}.mo .r{text-align:right}
+.mo-sum{display:grid;grid-template-columns:1fr 290px;gap:30px;margin-top:28px;align-items:start}
+.mo-words{border-left:3px solid var(--mo);background:#F5F7FA;padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.mo-words small{font-size:10.5px;color:#6B7280;font-weight:600;letter-spacing:.3px}
+.mo-words i{font-weight:700;color:#1F2937;font-size:13px}
+.mo-note{white-space:pre-line;font-size:11px;color:#6B7280;margin:12px 0 0}
+.mo-tot>div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #EEF0F3;color:#4B5563;font-size:12.5px}
+.mo-tot>div>b{color:#1F2937}
+.mo-tot>.mo-global{border:0;margin-top:14px;font-size:16px;font-weight:800;color:#111827}
+.mo-tot>.mo-paid{display:block;border:0;color:#0F8A5F;font-size:11.5px;padding-top:6px}
+.mo-tot>.mo-paid>div{font-weight:700;margin-top:2px}
+.mo-rest{color:#B45309}
+.mo-hr{border:0;border-top:1px solid #F0F1F3;margin:36px 0 18px}
+.mo-sign{display:flex;justify-content:flex-end;gap:120px;padding-right:80px;min-height:150px}
+.mo-sign>span{font-weight:700;text-decoration:underline;color:#374151;font-size:12.5px}
+.mo-foot{margin-top:auto;border-top:1.5px solid #374151;padding-top:8px;text-align:center;font-size:10.5px;color:#374151;display:flex;flex-direction:column;gap:5px;position:relative}
+.mo-footer-txt{white-space:pre-line;color:#6B7280}
+.mo-foot>em{position:absolute;right:0;bottom:-14px;font-style:normal;font-size:9px;color:#D1D5DB}
+@media (max-width:700px){.sheet.mo{min-height:0;padding:20px 14px}.mo-to{width:auto;align-self:stretch}.mo-sum{grid-template-columns:1fr}.mo-table{overflow-x:auto}.mo-tr{min-width:560px}.mo-sign{padding-right:0;gap:30px}}
+@media print{.sheet.mo{box-sizing:border-box;min-height:290mm;padding:14mm 14mm 10mm}.mo-tr{break-inside:avoid}}

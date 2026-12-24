@@ -104,6 +104,8 @@ model Tenant {
   active       Boolean  @default(true)
   /// Module Personnel (pointage, avances, paie) activé par le super-administrateur.
   staffEnabled Boolean  @default(false)
+  /// Modèle de mise en page des documents imprimés (choisi par le super-administrateur) : classic | moderne.
+  docLayout    String   @default("classic") @db.VarChar(20)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

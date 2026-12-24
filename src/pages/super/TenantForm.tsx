@@ -7,7 +7,7 @@ import { Icon, Modal, PageHead, Pill, Spinner, useToast } from '../../lib/ui';
 import { SuperTop } from './SuperHome';
 
 type TUser = { id: string; name: string; email: string; role: string; active: boolean; lastLoginAt: string | null };
-type Tenant = Record<string, unknown> & { id: string; slug: string; name: string; logoUrl: string | null; active: boolean; staffEnabled: boolean; primaryColor: string; users: TUser[] };
+type Tenant = Record<string, unknown> & { id: string; slug: string; name: string; logoUrl: string | null; active: boolean; staffEnabled: boolean; docLayout: string; primaryColor: string; users: TUser[] };
 const genPass = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
 
 export default function TenantForm() {
@@ -52,6 +52,10 @@ export default function TenantForm() {
     if (!t) return;
     if (t.staffEnabled && !confirm(`Désactiver le module Personnel pour ${t.name} ? Les données (employés, pointage, paies) sont conservées et réapparaîtront si vous le réactivez.`)) return;
     try { await patch('/super/tenants/' + t.id, { staffEnabled: !t.staffEnabled }); await load(); notify(t.staffEnabled ? 'Module Personnel désactivé' : 'Module Personnel activé'); } catch (e) { notify((e as Error).message); }
+  };
+  const setLayout = async (docLayout: string) => {
+    if (!t || t.docLayout === docLayout) return;
+    try { await patch('/super/tenants/' + t.id, { docLayout }); await load(); notify(docLayout === 'moderne' ? 'Modèle « Moderne » appliqué aux documents' : 'Modèle « Classique » appliqué aux documents'); } catch (e) { notify((e as Error).message); }
   };
   const remove = async () => {
     if (!t) return;
@@ -151,6 +155,17 @@ export default function TenantForm() {
                       <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Fiches employés, pointage (présences, absences, congés), avances, primes et paie du mois. Visible par l’administrateur et le comptable.</div>
                     </div>
                     <button className={'btn ' + (t.staffEnabled ? 'btn-ghost' : 'btn-green')} onClick={toggleStaff}>{t.staffEnabled ? 'Désactiver' : 'Activer le module'}</button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--line, #E4EAF1)' }}>
+                    <div>
+                      <b>Modèle des documents</b>
+                      <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Mise en page des factures, devis, bons de livraison… imprimés et en PDF, pour cette entreprise seulement.</div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {[['classic', 'Classique'], ['moderne', 'Moderne']].map(([v, l]) => (
+                        <button key={v} className={'btn ' + ((t.docLayout ?? 'classic') === v ? 'btn-green' : 'btn-ghost')} aria-pressed={(t.docLayout ?? 'classic') === v} onClick={() => setLayout(v)}>{l}</button>
+                      ))}
+                    </div>
                   </div>
                   <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>Les utilisateurs déjà connectés voient le changement après avoir rechargé la page.</p>
                 </section>

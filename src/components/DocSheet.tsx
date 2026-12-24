@@ -3,11 +3,14 @@ import { totalsOf } from '../lib/totals';
 import { TYPE_LABEL } from '../lib/docs';
 import { dh, fdate, PAY_METHODS } from '../lib/format';
 import { amountInWords } from '../lib/words';
+import DocSheetModerne from './DocSheetModerne';
 
 export type Company = {
   name: string; logoUrl: string | null; logoSize?: number; primaryColor: string; legalForm: string | null; ice: string | null; rc: string | null; ifiscal: string | null;
   patente: string | null; cnss: string | null; capital: string | null; address: string | null; city: string | null; phone: string | null; email: string | null;
   website: string | null; bankName: string | null; rib: string | null; footer: string | null; tvaDefault: number; paymentDays: number; quoteDays: number; openingCash: number;
+  /** Modèle de mise en page choisi par le super-administrateur. */
+  docLayout?: string;
 };
 /** Taille du logo d'en-tête : % de la taille standard (112 × 330 px max), réglable dans Paramètres. */
 export const logoStyle = (pct = 100) => ({ maxHeight: Math.round(112 * pct / 100), maxWidth: Math.round(330 * pct / 100) });
@@ -72,6 +75,11 @@ const pct = (n: number) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2,
  * totaux encadrés, montant en lettres et pied de page société.
  */
 export default function DocSheet({ doc, co }: { doc: FullDoc; co: Company }) {
+  if (co.docLayout === 'moderne') return <DocSheetModerne doc={doc} co={co} />;
+  return <DocSheetClassic doc={doc} co={co} />;
+}
+
+function DocSheetClassic({ doc, co }: { doc: FullDoc; co: Company }) {
   const darkLogo = useDarkBackground(co.logoUrl);
   const party = doc.client ?? doc.supplier;
   const showPrices = doc.type !== 'BL';
