@@ -18,6 +18,7 @@ import { CreditsController, ExpenseCategoriesController } from './erp/credits.co
 import { ClientsController, SuppliersController } from './erp/parties.controller';
 import { ProductsController } from './erp/products.controller';
 import { StockController } from './erp/stock.controller';
+import { ProjectsController } from './erp/projects.controller';
 import { StaffController } from './erp/staff.controller';
 import { StockService } from './erp/stock.service';
 import { TeamController } from './erp/team.controller';
@@ -57,6 +58,7 @@ class HealthController {
     HealthController, AuthController, SuperController, DocumentsController, ClientsController, SuppliersController,
     ProductsController, StockController, FinanceController, InsightsController, TeamController, ExpenseCategoriesController, CreditsController,
     StaffController,
+    ProjectsController,
   ],
   providers: [
     AuthService, DocumentsService, TreasuryService, StockService,

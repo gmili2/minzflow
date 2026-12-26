@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, patch, post } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { KIND, type DocKind } from '../lib/docs';
 import { dh, fromCents, norm, qtyFmt, toCents, todayISO } from '../lib/format';
 import { totalsOf } from '../lib/totals';
@@ -66,6 +67,12 @@ export default function DocEdit({ kind }: { kind: string }) {
   const [number, setNumber] = useState('');
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [warehouseId, setWarehouseId] = useState('');
+  // Module Projets : rattachement des documents de vente à un projet (prérempli depuis la fiche projet : ?projet=…).
+  const { can } = useAuth();
+  const [sp] = useSearchParams();
+  const withProjects = !purchase && can('projets');
+  const [projects, setProjects] = useState<{ id: string; code: string; name: string; clientId: string | null }[]>([]);
+  const [projectId, setProjectId] = useState(id ? '' : sp.get('projet') ?? '');
 
   useEffect(() => {
     (async () => {
@@ -75,18 +82,22 @@ export default function DocEdit({ kind }: { kind: string }) {
           cfg.stock ? api<Warehouse[]>('/warehouses').catch(() => [] as Warehouse[]) : Promise.resolve([] as Warehouse[]),
         ]);
         setProducts(ps); setParties(pt); setTvaDefault(co.tvaDefault); setWarehouses(ws);
+        const prj = withProjects ? await api<{ id: string; code: string; name: string; clientId: string | null }[]>('/projects/options').catch(() => []) : [];
+        setProjects(prj);
         if (id) {
-          const d = await api<{ number: string; reference: string | null; warehouseId: string | null; clientId: string | null; supplierId: string | null; date: string; dueDate: string | null; subject: string | null; notes: string | null; lines: { productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number }[] }>('/document/' + id);
-          setNumber(d.number); setWarehouseId(d.warehouseId ?? ''); setReference(d.reference ?? '');
+          const d = await api<{ number: string; projectId: string | null; reference: string | null; warehouseId: string | null; clientId: string | null; supplierId: string | null; date: string; dueDate: string | null; subject: string | null; notes: string | null; lines: { productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number }[] }>('/document/' + id);
+          setNumber(d.number); setWarehouseId(d.warehouseId ?? ''); setReference(d.reference ?? ''); setProjectId(d.projectId ?? '');
           setPartyId((purchase ? d.supplierId : d.clientId) ?? ''); setDate(d.date); setDueDate(d.dueDate ?? ''); setSubject(d.subject ?? ''); setNotes(d.notes ?? '');
           setLines(d.lines.map((l) => ({ key: seq++, productId: l.productId, designation: l.designation, qty: String(l.qty), price: fromCents(l.unitPrice), discount: String(l.discount), tvaRate: l.tvaRate })));
         } else {
           setLines([blank(co.tvaDefault)]);
-          if (pt.length === 1) setPartyId(pt[0].id);
+          const fromProject = prj.find((x) => x.id === sp.get('projet'));
+          if (fromProject?.clientId) setPartyId(fromProject.clientId);
+          else if (pt.length === 1) setPartyId(pt[0].id);
         }
       } catch (e) { setErr((e as Error).message); } finally { setLoading(false); }
     })();
-  }, [id, purchase, cfg.stock]);
+  }, [id, purchase, cfg.stock]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const parsed = lines.map((l) => ({ qty: numIn(l.qty), unitPrice: toCents(l.price || '0'), discount: numIn(l.discount || '0'), tvaRate: l.tvaRate }));
   const tot = useMemo(() => totalsOf(parsed.map((p) => ({ qty: p.qty || 0, unitPrice: p.unitPrice || 0, discount: p.discount || 0, tvaRate: p.tvaRate }))), [JSON.stringify(parsed)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,6 +109,7 @@ export default function DocEdit({ kind }: { kind: string }) {
     const body = {
       [purchase ? 'supplierId' : 'clientId']: partyId, date, dueDate: dueDate || null, subject: subject || null, reference: reference || null, notes: notes || null,
       ...(cfg.stock && { warehouseId: warehouseId || null }),
+      ...(withProjects && { projectId: projectId || null }),
       lines: lines.filter((l) => l.designation.trim()).map((l, i) => {
         const p = parsed[lines.indexOf(l)];
         if (!(p.qty > 0)) throw new Error(`Ligne ${i + 1} : quantité invalide`);
@@ -156,6 +168,18 @@ export default function DocEdit({ kind }: { kind: string }) {
               )}
               {cfg.due && <label className="fld">{cfg.due}<input className="inp" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} placeholder="Automatique" />{kind !== 'demandes-prix' && <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Vide = selon les paramètres</span>}</label>}
               <label className="fld">{purchase ? 'Réf. fournisseur (n° de devis, facture…)' : 'Réf. client (n° de BC)'}<input className="inp" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} placeholder={purchase ? 'Ex. FV-2026-118' : 'Ex. 3700017974'} /></label>
+              {withProjects && projects.length > 0 && (
+                <label className="fld">Projet
+                  <select className="inp" value={projectId} onChange={(e) => {
+                    setProjectId(e.target.value);
+                    const pr = projects.find((x) => x.id === e.target.value);
+                    if (pr?.clientId && !partyId) setPartyId(pr.clientId);
+                  }}>
+                    <option value="">— Aucun —</option>
+                    {projects.map((pr) => <option key={pr.id} value={pr.id}>{pr.code} — {pr.name}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="fld full">Objet<input className="inp" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ex. Équipement informatique du bureau" maxLength={200} /></label>
             </div>
           </section>

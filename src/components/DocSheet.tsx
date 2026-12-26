@@ -20,7 +20,7 @@ export type FullDoc = {
   id: string; type: string; number: string; status: string; displayStatus: string; date: string; dueDate: string | null; subject: string | null; notes: string | null;
   client: Party | null; supplier: Party | null; clientId: string | null; supplierId: string | null;
   totalHT: number; totalTVA: number; totalTTC: number; paidAmount: number; stockApplied: boolean; warehouse: { id: string; name: string } | null;
-  reference: string | null; createdBy: string | null;
+  reference: string | null; createdBy: string | null; project?: { id: string; code: string; name: string } | null;
   lines: { id: string; productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number; totalHT: number; ref: string | null; unit: string | null }[];
   payments: { id: string; date: string; amount: number; method: string; reference: string | null; note: string | null }[];
   source: { id: string; type: string; number: string } | null;

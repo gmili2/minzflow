@@ -11,7 +11,7 @@ type Tx = Prisma.TransactionClient;
 export type LineInput = { productId?: string | null; designation: string; qty: number; unitPrice: number; discount?: number; tvaRate: number };
 export type DocInput = {
   clientId?: string | null; supplierId?: string | null; date?: string; dueDate?: string | null;
-  subject?: string | null; reference?: string | null; notes?: string | null; warehouseId?: string | null; lines: LineInput[];
+  subject?: string | null; reference?: string | null; notes?: string | null; warehouseId?: string | null; projectId?: string | null; lines: LineInput[];
 };
 
 const PREFIX: Record<DocType, string> = { DEVIS: 'DEV', BL: 'BL', FACTURE: 'FAC', AVOIR: 'AV', BC: 'BC', DP: 'DP', BR: 'BR', FA: 'FA', RF: 'BRF' };
@@ -114,7 +114,7 @@ export class DocumentsService {
     const d = await this.prisma.document.findFirst({
       where: { id, tenantId: ctx.tenantId },
       include: {
-        client: true, supplier: true,
+        client: true, supplier: true, project: { select: { id: true, code: true, name: true } },
         lines: { orderBy: { position: 'asc' }, include: { product: { select: { ref: true, unit: true } } } },
         payments: { orderBy: { date: 'asc' } },
       },
@@ -145,10 +145,11 @@ export class DocumentsService {
         : type === 'FACTURE' || type === 'FA' ? addDays(date, tenant.paymentDays)
         : type === 'DEVIS' ? addDays(date, tenant.quoteDays) : null;
       const warehouseId = input.warehouseId ? (await this.stock.warehouse(t, ctx.tenantId, input.warehouseId)).id : null;
+      const projectId = await this.checkProject(t, ctx, input.projectId);
       const number = await this.nextNumber(t, ctx.tenantId, type, date);
       const doc = await t.document.create({
         data: {
-          tenantId: ctx.tenantId, type, number, status: INITIAL[type], date, dueDate,
+          tenantId: ctx.tenantId, type, number, status: INITIAL[type], date, dueDate, projectId,
           clientId: isSupplierDoc(type) ? null : input.clientId, supplierId: isSupplierDoc(type) ? input.supplierId : null, warehouseId,
           subject: input.subject?.trim() || null, reference: input.reference?.trim() || null, notes: input.notes?.trim() || null, sourceId: sourceId ?? null, createdById: ctx.userId,
           ...computeTotals(lines),
@@ -192,6 +193,7 @@ export class DocumentsService {
           dueDate: input.dueDate === undefined ? d.dueDate : input.dueDate ? day(input.dueDate) : null,
           subject: input.subject?.trim() || null, notes: input.notes?.trim() || null,
           ...(input.reference !== undefined && { reference: input.reference?.trim() || null }),
+          ...(input.projectId !== undefined && { projectId: await this.checkProject(t, ctx, input.projectId) }),
           ...computeTotals(lines),
           lines: { create: lines.map((l, i) => ({ ...this.lineData(l), position: i })) },
         },
@@ -242,7 +244,7 @@ export class DocumentsService {
       const sup = isSupplierDoc(d.type);
       const created = await this.create(ctx, target, {
         ...(sup ? { supplierId: d.supplierId } : { clientId: d.clientId }), date,
-        subject: target === 'RF' ? `Retour sur ${DOC_LABEL[d.type].toLowerCase()} ${d.number}` : d.subject, reference: d.reference, notes: d.notes, warehouseId: d.warehouseId,
+        subject: target === 'RF' ? `Retour sur ${DOC_LABEL[d.type].toLowerCase()} ${d.number}` : d.subject, reference: d.reference, notes: d.notes, warehouseId: d.warehouseId, projectId: d.projectId,
         lines: d.lines.map((l) => ({ productId: l.productId, designation: l.designation, qty: num(l.qty), unitPrice: l.unitPrice, discount: num(l.discount), tvaRate: l.tvaRate })),
       }, d.id, t);
       if (d.type === 'BL' && d.status === 'PREPARE') {
@@ -271,7 +273,7 @@ export class DocumentsService {
         await t.document.update({ where: { id: d.sourceId! }, data: { status: 'LIVRE' } });
       } else {
         avoir = await this.create(ctx, 'AVOIR', {
-          clientId: d.clientId, subject: `Annulation de la facture ${d.number}`,
+          clientId: d.clientId, projectId: d.projectId, subject: `Annulation de la facture ${d.number}`,
           lines: d.lines.map((l) => ({ productId: l.productId, designation: l.designation, qty: num(l.qty), unitPrice: l.unitPrice, discount: num(l.discount), tvaRate: l.tvaRate })),
         }, d.id, t);
       }
@@ -300,7 +302,7 @@ export class DocumentsService {
     const number = await this.nextNumber(t, ctx.tenantId, type, date);
     const doc = await t.document.create({
       data: {
-        tenantId: ctx.tenantId, type, number, status: INITIAL[type], date, clientId: d.clientId, subject: `Annulation de la facture ${d.number}`,
+        tenantId: ctx.tenantId, type, number, status: INITIAL[type], date, clientId: d.clientId, projectId: d.projectId, subject: `Annulation de la facture ${d.number}`,
         sourceId: d.id, createdById: ctx.userId, totalHT: d.totalHT, totalTVA: d.totalTVA, totalTTC: d.totalTTC,
         lines: { create: d.lines.map((l, i) => ({ productId: l.productId, designation: l.designation, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, tvaRate: l.tvaRate, totalHT: l.totalHT, position: i })) },
       },
@@ -442,6 +444,13 @@ export class DocumentsService {
   }
 
   /** Numéro suivant par type et par année : FAC-2026-001… (compteur verrouillé dans la transaction). */
+  /** Projet de rattachement : doit appartenir à l'entreprise. */
+  private async checkProject(t: Tx, ctx: Ctx, projectId?: string | null) {
+    if (!projectId) return null;
+    if (!(await t.project.findFirst({ where: { id: projectId, tenantId: ctx.tenantId }, select: { id: true } }))) throw bad('Projet introuvable');
+    return projectId;
+  }
+
   private async nextNumber(t: Tx, tenantId: string, type: DocType, date: Date) {
     const year = date.getUTCFullYear();
     const key = `${type}-${year}`;

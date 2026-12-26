@@ -207,6 +207,12 @@ export default function DocView() {
             {phone && <a className="btn btn-ghost btn-block" style={{ justifyContent: 'flex-start' }} target="_blank" rel="noreferrer" href={`https://wa.me/${phone}?text=${encodeURIComponent(bodyText)}`}><Icon name="phone" size={18} />WhatsApp</a>}
             <span className="muted" style={{ fontSize: 12.5 }}>Joignez le PDF (Imprimer → Enregistrer en PDF).</span>
           </section>
+          {doc.project && can('projets') && (
+            <section className="card">
+              <h2 style={{ margin: '0 0 6px', fontSize: 17 }}>Projet</h2>
+              <button className="link-btn" onClick={() => nav('/projets/' + doc.project!.id + '?onglet=documents')}><Icon name="folder" size={16} />{doc.project.code} — {doc.project.name}</button>
+            </section>
+          )}
           {(doc.source || doc.children.length > 0) && (
             <section className="card">
               <h2 style={{ margin: '0 0 10px', fontSize: 17 }}>Documents liés</h2>

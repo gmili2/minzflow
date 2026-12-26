@@ -2,7 +2,7 @@ import { Global, Injectable, Module } from '@nestjs/common';
 import type { Ctx } from '../common/decorators';
 import { PrismaService } from '../prisma.service';
 
-export type ActivityKind = 'facture' | 'paiement' | 'client' | 'devis' | 'depense' | 'stock' | 'achat' | 'user' | 'settings' | 'personnel';
+export type ActivityKind = 'facture' | 'paiement' | 'client' | 'devis' | 'depense' | 'stock' | 'achat' | 'user' | 'settings' | 'personnel' | 'projet';
 
 /** Fil d'activité de l'entreprise (tableau de bord). */
 @Injectable()

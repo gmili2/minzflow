@@ -13,12 +13,12 @@ type Meta = { userAgent?: string; ip?: string };
 
 const USER_SELECT = {
   id: true, email: true, name: true, role: true, avatarUrl: true, active: true, passwordHash: true,
-  tenant: { select: { id: true, name: true, logoUrl: true, primaryColor: true, active: true, staffEnabled: true } },
+  tenant: { select: { id: true, name: true, logoUrl: true, primaryColor: true, active: true, staffEnabled: true, projectsEnabled: true } },
 } as const;
 
 type LoadedUser = {
   id: string; email: string; name: string; role: Role; avatarUrl: string | null; active: boolean;
-  tenant: { id: string; name: string; logoUrl: string | null; primaryColor: string; active: boolean; staffEnabled: boolean } | null;
+  tenant: { id: string; name: string; logoUrl: string | null; primaryColor: string; active: boolean; staffEnabled: boolean; projectsEnabled: boolean } | null;
 };
 
 /** Profil renvoyé au front : identité, entreprise (logo, couleur) et droits par module. */

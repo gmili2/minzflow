@@ -64,6 +64,7 @@ const NAV: { id: string; label: string; icon: string; path?: string; mod?: strin
     { id: 'pointage', label: 'Pointage du jour', icon: 'clipboard', path: '/personnel/pointage', mod: 'personnel' },
     { id: 'paie', label: 'Paie du mois', icon: 'cash', path: '/personnel/paie', mod: 'personnel' },
   ] },
+  { id: 'projets', label: 'Projets', icon: 'folder', path: '/projets', mod: 'projets' },
   { id: 'assistant', label: 'Assistant IA', icon: 'spark', path: '/assistant', mod: 'assistant', hidden: true },
 ];
 /** Page (alertes, recherche) → adresse. */

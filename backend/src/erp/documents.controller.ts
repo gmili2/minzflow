@@ -35,6 +35,8 @@ class DocDto {
   @IsOptional() @IsString() @MaxLength(80) reference?: string | null;
   @IsOptional() @IsString() @MaxLength(4000) notes?: string | null;
   @IsOptional() @IsString() warehouseId?: string | null;
+  /** Projet de rattachement (module Projets). */
+  @IsOptional() @IsString() projectId?: string | null;
   @IsArray() @ArrayMinSize(1, { message: 'Ajoutez au moins une ligne' }) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => LineDto) lines: LineDto[];
 }
 

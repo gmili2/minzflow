@@ -7,7 +7,7 @@ import { Icon, Modal, PageHead, Pill, Spinner, useToast } from '../../lib/ui';
 import { SuperTop } from './SuperHome';
 
 type TUser = { id: string; name: string; email: string; role: string; active: boolean; lastLoginAt: string | null };
-type Tenant = Record<string, unknown> & { id: string; slug: string; name: string; logoUrl: string | null; active: boolean; staffEnabled: boolean; docLayout: string; primaryColor: string; users: TUser[] };
+type Tenant = Record<string, unknown> & { id: string; slug: string; name: string; logoUrl: string | null; active: boolean; staffEnabled: boolean; projectsEnabled: boolean; docLayout: string; primaryColor: string; users: TUser[] };
 const genPass = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
 
 export default function TenantForm() {
@@ -52,6 +52,11 @@ export default function TenantForm() {
     if (!t) return;
     if (t.staffEnabled && !confirm(`Désactiver le module Personnel pour ${t.name} ? Les données (employés, pointage, paies) sont conservées et réapparaîtront si vous le réactivez.`)) return;
     try { await patch('/super/tenants/' + t.id, { staffEnabled: !t.staffEnabled }); await load(); notify(t.staffEnabled ? 'Module Personnel désactivé' : 'Module Personnel activé'); } catch (e) { notify((e as Error).message); }
+  };
+  const toggleProjects = async () => {
+    if (!t) return;
+    if (t.projectsEnabled && !confirm(`Désactiver le module Projets pour ${t.name} ? Les projets et leurs données sont conservés et réapparaîtront si vous le réactivez.`)) return;
+    try { await patch('/super/tenants/' + t.id, { projectsEnabled: !t.projectsEnabled }); await load(); notify(t.projectsEnabled ? 'Module Projets désactivé' : 'Module Projets activé'); } catch (e) { notify((e as Error).message); }
   };
   const setLayout = async (docLayout: string) => {
     if (!t || t.docLayout === docLayout) return;
@@ -155,6 +160,13 @@ export default function TenantForm() {
                       <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Fiches employés, pointage (présences, absences, congés), avances, primes et paie du mois. Visible par l’administrateur et le comptable.</div>
                     </div>
                     <button className={'btn ' + (t.staffEnabled ? 'btn-ghost' : 'btn-green')} onClick={toggleStaff}>{t.staffEnabled ? 'Désactiver' : 'Activer le module'}</button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--line, #E4EAF1)' }}>
+                    <div>
+                      <b>Projets</b> <Pill label={t.projectsEnabled ? 'Activé' : 'Désactivé'} cls={t.projectsEnabled ? 'p-green' : 'p-gray'} />
+                      <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Projets avec budget prévu / réel, équipe et temps passé, matières premières (sorties de stock), frais, tâches et factures liées. Visible par l’administrateur, le comptable et la lecture seule.</div>
+                    </div>
+                    <button className={'btn ' + (t.projectsEnabled ? 'btn-ghost' : 'btn-green')} onClick={toggleProjects}>{t.projectsEnabled ? 'Désactiver' : 'Activer le module'}</button>
                   </div>
                   <div style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--line, #E4EAF1)' }}>
                     <div>

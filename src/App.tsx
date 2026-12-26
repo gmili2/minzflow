@@ -34,6 +34,8 @@ const EmployeeView = lazy(() => import('./pages/staff/EmployeeView'));
 const DayAttendance = lazy(() => import('./pages/staff/DayAttendance'));
 const Payroll = lazy(() => import('./pages/staff/Payroll'));
 const PrintPayslip = lazy(() => import('./pages/staff/PrintPayslip'));
+const Projects = lazy(() => import('./pages/projects/Projects'));
+const ProjectView = lazy(() => import('./pages/projects/ProjectView'));
 const SuperHome = lazy(() => import('./pages/super/SuperHome'));
 const TenantForm = lazy(() => import('./pages/super/TenantForm'));
 
@@ -111,6 +113,8 @@ export default function App() {
             <Route path="/personnel/pointage" element={<Need module="personnel"><DayAttendance /></Need>} />
             <Route path="/personnel/paie" element={<Need module="personnel"><Payroll /></Need>} />
             <Route path="/personnel/:id" element={<Need module="personnel"><EmployeeView /></Need>} />
+            <Route path="/projets" element={<Need module="projets"><Projects /></Need>} />
+            <Route path="/projets/:id" element={<Need module="projets"><ProjectView /></Need>} />
             <Route path="/bilan" element={<Need module="rapports"><Reports /></Need>} />
             <Route path="/utilisateurs" element={<Need module="utilisateurs"><Users /></Need>} />
             <Route path="/assistant" element={<Need module="assistant"><Assistant /></Need>} />

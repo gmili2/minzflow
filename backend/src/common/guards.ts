@@ -47,7 +47,7 @@ export class AccessGuard implements CanActivate {
     if (!req.user) throw new UnauthorizedException('Authentification requise');
     const user = await this.prisma.user.findUnique({
       where: { id: req.user.id },
-      select: { id: true, role: true, active: true, name: true, tenantId: true, tenant: { select: { active: true, staffEnabled: true } } },
+      select: { id: true, role: true, active: true, name: true, tenantId: true, tenant: { select: { active: true, staffEnabled: true, projectsEnabled: true } } },
     });
     if (!user || !user.active) throw new UnauthorizedException('Compte désactivé');
 
