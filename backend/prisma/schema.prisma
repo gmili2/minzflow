@@ -193,12 +193,17 @@ model Client {
   email     String?    @db.VarChar(254)
   phone     String?    @db.VarChar(40)
   notes     String?    @db.Text
+  /// Commercial qui suit le client (nom libre).
+  salesRep  String?    @db.VarChar(120)
+  /// État commercial (prospect, actif, à rappeler…), texte libre.
+  status    String?    @db.VarChar(60)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   documents Document[]
   projects  Project[]
 
   @@index([tenantId, name])
+  @@index([tenantId, salesRep])
   @@map("clients")
 }
 

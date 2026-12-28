@@ -468,3 +468,7 @@ textarea{font-family:inherit}
 .mo-foot>em{position:absolute;right:0;bottom:-14px;font-style:normal;font-size:9px;color:#D1D5DB}
 @media (max-width:700px){.sheet.mo{min-height:0;padding:20px 14px}.mo-to{width:auto;align-self:stretch}.mo-sum{grid-template-columns:1fr}.mo-table{overflow-x:auto}.mo-tr{min-width:560px}.mo-sign{padding-right:0;gap:30px}}
 @media print{.sheet.mo{box-sizing:border-box;min-height:290mm;padding:14mm 14mm 10mm}.mo-tr{break-inside:avoid}}
+
+/* Import de fichiers (glisser-déposer) */
+.file-drop{display:flex;gap:14px;align-items:center;border:2px dashed var(--inb);border-radius:14px;padding:18px 20px;cursor:pointer;color:var(--text2);background:var(--soft)}
+.file-drop:hover,.file-drop:focus-visible{border-color:var(--brand);color:var(--brand);outline:none}

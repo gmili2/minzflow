@@ -78,6 +78,7 @@ export default function PartyView({ kind }: { kind: 'clients' | 'fournisseurs' }
             <dt>Email</dt><dd>{p.email ? <a href={`mailto:${p.email}`}>{p.email}</a> : '—'}</dd>
             <dt>Adresse</dt><dd>{[p.address, p.city].filter(Boolean).join(', ') || '—'}</dd>
             <dt>ICE</dt><dd>{p.ice ?? '—'}</dd>
+            {kind === 'clients' && <><dt>Commercial</dt><dd>{p.salesRep ?? '—'}</dd><dt>État</dt><dd>{p.status ?? '—'}</dd></>}
           </dl>
           {p.notes && <p style={{ whiteSpace: 'pre-line', fontSize: 14 }} className="muted">{p.notes}</p>}
           {sup && !!p.expenses?.length && (
