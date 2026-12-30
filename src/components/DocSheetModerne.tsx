@@ -1,6 +1,6 @@
-import { fdate, PAY_METHODS } from '../lib/format';
+import { fdate } from '../lib/format';
 import { amountInWords } from '../lib/words';
-import { logoStyle, type Company, type FullDoc } from './DocSheet';
+import { logoStyle, payModes, type Company, type FullDoc } from './DocSheet';
 
 const TITLE: Record<string, string> = {
   DEVIS: 'DEVIS', BL: 'BON DE LIVRAISON', FACTURE: 'FACTURE', AVOIR: 'AVOIR', BC: 'BON DE COMMANDE',
@@ -27,7 +27,7 @@ export default function DocSheetModerne({ doc, co }: { doc: FullDoc; co: Company
   const party = doc.client ?? doc.supplier;
   const showPrices = doc.type !== 'BL';
   const title = TITLE[doc.type];
-  const methods = [...new Set(doc.payments.map((p) => PAY_METHODS[p.method] ?? p.method))];
+  const methods = payModes(doc);
   const rest = doc.totalTTC - doc.paidAmount;
   const cols = showPrices ? '74px minmax(0,1fr) 64px 50px 92px 98px' : '90px minmax(0,1fr) 90px 80px';
   const legal = [
@@ -66,7 +66,7 @@ export default function DocSheetModerne({ doc, co }: { doc: FullDoc; co: Company
       </div>
 
       <div className="mo-meta">
-        {showPrices && methods.length > 0 && <div><b>Mode de paiement :</b> {methods.join(', ')}</div>}
+        {showPrices && methods && <div><b>Mode de paiement :</b> {methods}</div>}
         {doc.source && <div><b>Réf. {doc.source.type === 'BL' ? 'BL' : doc.source.type} :</b> {doc.source.number}</div>}
         {doc.reference && <div><b>{SUP.includes(doc.type) ? 'Réf. fournisseur' : 'N° BC'} :</b> {doc.reference}</div>}
         {doc.subject && <div><b>Objet :</b> {doc.subject}</div>}

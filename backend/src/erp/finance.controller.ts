@@ -27,6 +27,7 @@ class CashDto {
   @IsEnum(CashType) type: CashType;
   @IsInt() @Min(1, { message: 'Montant invalide' }) amount: number;
   @IsOptional() @IsEnum(PayMethod) method?: PayMethod;
+  @IsOptional() @IsString() clientId?: string | null;
 }
 
 class PeriodQuery {
@@ -49,7 +50,7 @@ export class TreasuryService {
     const [payments, expenses, ops] = await Promise.all([
       this.prisma.payment.findMany({ where: { tenantId }, include: { document: { select: { id: true, type: true, number: true, client: { select: { name: true } }, supplier: { select: { name: true } } } } } }),
       this.prisma.expense.findMany({ where: { tenantId }, include: { supplier: { select: { name: true } } } }),
-      this.prisma.cashOp.findMany({ where: { tenantId } }),
+      this.prisma.cashOp.findMany({ where: { tenantId }, include: { client: { select: { name: true } } } }),
     ]);
     const out: Entry[] = [
       ...payments.map((p): Entry => {
@@ -60,7 +61,7 @@ export class TreasuryService {
         };
       }),
       ...expenses.map((x): Entry => ({ id: x.id, date: iso(x.date)!, method: x.method, amount: x.amount, type: 'OUT', source: 'depense', label: x.label + (x.supplier ? ` — ${x.supplier.name}` : ''), ref: x.category })),
-      ...ops.map((o): Entry => ({ id: o.id, date: iso(o.date)!, method: o.method, amount: o.amount, type: o.type, source: 'manuel', label: o.label, ref: 'Manuel' })),
+      ...ops.map((o): Entry => ({ id: o.id, date: iso(o.date)!, method: o.method, amount: o.amount, type: o.type, source: 'manuel', label: o.label + (o.client ? ` — ${o.client.name}` : ''), ref: 'Manuel' })),
     ];
     return out.sort((a, b) => a.date.localeCompare(b.date) || (a.type === b.type ? 0 : a.type === 'IN' ? -1 : 1));
   }
@@ -126,7 +127,8 @@ export class FinanceController {
 
   @Perm('caisse', 'write') @Post('cash')
   async addCash(@TenantCtx() ctx: Ctx, @Body() dto: CashDto) {
-    const op = await this.prisma.cashOp.create({ data: { ...dto, date: day(dto.date, today()), tenantId: ctx.tenantId } });
+    if (dto.clientId && !(await this.prisma.client.findFirst({ where: { id: dto.clientId, tenantId: ctx.tenantId }, select: { id: true } }))) throw bad('Client introuvable');
+    const op = await this.prisma.cashOp.create({ data: { ...dto, clientId: dto.clientId || null, date: day(dto.date, today()), tenantId: ctx.tenantId } });
     await this.activity.log(ctx, 'paiement', dto.type === 'IN' ? 'Entrée de trésorerie' : 'Sortie de trésorerie', `${op.label} • ${fmtDH(op.amount)}`);
     return { data: op };
   }

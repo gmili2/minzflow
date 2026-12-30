@@ -201,6 +201,7 @@ model Client {
   updatedAt DateTime   @updatedAt
   documents Document[]
   projects  Project[]
+  cashOps   CashOp[]
 
   @@index([tenantId, name])
   @@index([tenantId, salesRep])
@@ -284,6 +285,8 @@ model Document {
   /// Projet auquel le document (devis, BL, facture, avoir) est rattaché.
   projectId    String?
   project      Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Mode de paiement prévu (factures). Les paiements reçus gardent chacun leur propre mode.
+  payMethod    PayMethod?
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
   lines        DocumentLine[]
@@ -369,9 +372,13 @@ model CashOp {
   type      CashType
   amount    Int
   method    PayMethod @default(ESPECES)
+  /// Client concerné (facultatif, indicatif : ne solde aucune facture).
+  clientId  String?
+  client    Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
   createdAt DateTime  @default(now())
 
   @@index([tenantId, date])
+  @@index([clientId])
   @@map("cash_ops")
 }
 

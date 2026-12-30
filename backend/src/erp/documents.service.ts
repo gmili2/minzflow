@@ -11,7 +11,7 @@ type Tx = Prisma.TransactionClient;
 export type LineInput = { productId?: string | null; designation: string; qty: number; unitPrice: number; discount?: number; tvaRate: number };
 export type DocInput = {
   clientId?: string | null; supplierId?: string | null; date?: string; dueDate?: string | null;
-  subject?: string | null; reference?: string | null; notes?: string | null; warehouseId?: string | null; projectId?: string | null; lines: LineInput[];
+  subject?: string | null; reference?: string | null; notes?: string | null; warehouseId?: string | null; projectId?: string | null; payMethod?: PayMethod | null; lines: LineInput[];
 };
 
 const PREFIX: Record<DocType, string> = { DEVIS: 'DEV', BL: 'BL', FACTURE: 'FAC', AVOIR: 'AV', BC: 'BC', DP: 'DP', BR: 'BR', FA: 'FA', RF: 'BRF' };
@@ -149,7 +149,7 @@ export class DocumentsService {
       const number = await this.nextNumber(t, ctx.tenantId, type, date);
       const doc = await t.document.create({
         data: {
-          tenantId: ctx.tenantId, type, number, status: INITIAL[type], date, dueDate, projectId,
+          tenantId: ctx.tenantId, type, number, status: INITIAL[type], date, dueDate, projectId, payMethod: type === 'FACTURE' ? input.payMethod ?? null : null,
           clientId: isSupplierDoc(type) ? null : input.clientId, supplierId: isSupplierDoc(type) ? input.supplierId : null, warehouseId,
           subject: input.subject?.trim() || null, reference: input.reference?.trim() || null, notes: input.notes?.trim() || null, sourceId: sourceId ?? null, createdById: ctx.userId,
           ...computeTotals(lines),
@@ -193,6 +193,7 @@ export class DocumentsService {
           dueDate: input.dueDate === undefined ? d.dueDate : input.dueDate ? day(input.dueDate) : null,
           subject: input.subject?.trim() || null, notes: input.notes?.trim() || null,
           ...(input.reference !== undefined && { reference: input.reference?.trim() || null }),
+          ...(d.type === 'FACTURE' && input.payMethod !== undefined && { payMethod: input.payMethod }),
           ...(input.projectId !== undefined && { projectId: await this.checkProject(t, ctx, input.projectId) }),
           ...computeTotals(lines),
           lines: { create: lines.map((l, i) => ({ ...this.lineData(l), position: i })) },

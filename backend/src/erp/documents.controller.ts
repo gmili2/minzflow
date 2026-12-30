@@ -37,6 +37,8 @@ class DocDto {
   @IsOptional() @IsString() warehouseId?: string | null;
   /** Projet de rattachement (module Projets). */
   @IsOptional() @IsString() projectId?: string | null;
+  /** Mode de paiement prévu (factures). */
+  @IsOptional() @IsEnum(PayMethod) payMethod?: PayMethod | null;
   @IsArray() @ArrayMinSize(1, { message: 'Ajoutez au moins une ligne' }) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => LineDto) lines: LineDto[];
 }
 

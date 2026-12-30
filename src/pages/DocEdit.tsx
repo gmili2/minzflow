@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, patch, post } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { KIND, type DocKind } from '../lib/docs';
-import { dh, fromCents, norm, qtyFmt, toCents, todayISO } from '../lib/format';
+import { dh, fromCents, norm, PAY_METHODS, qtyFmt, toCents, todayISO } from '../lib/format';
 import { totalsOf } from '../lib/totals';
 import { Icon, Modal, PageHead, Spinner, useToast } from '../lib/ui';
 
@@ -60,6 +60,7 @@ export default function DocEdit({ kind }: { kind: string }) {
   const [subject, setSubject] = useState('');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
+  const [payMethod, setPayMethod] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,8 +86,8 @@ export default function DocEdit({ kind }: { kind: string }) {
         const prj = withProjects ? await api<{ id: string; code: string; name: string; clientId: string | null }[]>('/projects/options').catch(() => []) : [];
         setProjects(prj);
         if (id) {
-          const d = await api<{ number: string; projectId: string | null; reference: string | null; warehouseId: string | null; clientId: string | null; supplierId: string | null; date: string; dueDate: string | null; subject: string | null; notes: string | null; lines: { productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number }[] }>('/document/' + id);
-          setNumber(d.number); setWarehouseId(d.warehouseId ?? ''); setReference(d.reference ?? ''); setProjectId(d.projectId ?? '');
+          const d = await api<{ number: string; projectId: string | null; payMethod: string | null; reference: string | null; warehouseId: string | null; clientId: string | null; supplierId: string | null; date: string; dueDate: string | null; subject: string | null; notes: string | null; lines: { productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number }[] }>('/document/' + id);
+          setNumber(d.number); setWarehouseId(d.warehouseId ?? ''); setReference(d.reference ?? ''); setProjectId(d.projectId ?? ''); setPayMethod(d.payMethod ?? '');
           setPartyId((purchase ? d.supplierId : d.clientId) ?? ''); setDate(d.date); setDueDate(d.dueDate ?? ''); setSubject(d.subject ?? ''); setNotes(d.notes ?? '');
           setLines(d.lines.map((l) => ({ key: seq++, productId: l.productId, designation: l.designation, qty: String(l.qty), price: fromCents(l.unitPrice), discount: String(l.discount), tvaRate: l.tvaRate })));
         } else {
@@ -109,6 +110,7 @@ export default function DocEdit({ kind }: { kind: string }) {
     const body = {
       [purchase ? 'supplierId' : 'clientId']: partyId, date, dueDate: dueDate || null, subject: subject || null, reference: reference || null, notes: notes || null,
       ...(cfg.stock && { warehouseId: warehouseId || null }),
+      ...(kind === 'factures' && { payMethod: payMethod || null }),
       ...(withProjects && { projectId: projectId || null }),
       lines: lines.filter((l) => l.designation.trim()).map((l, i) => {
         const p = parsed[lines.indexOf(l)];
@@ -167,6 +169,15 @@ export default function DocEdit({ kind }: { kind: string }) {
                 </label>
               )}
               {cfg.due && <label className="fld">{cfg.due}<input className="inp" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} placeholder="Automatique" />{kind !== 'demandes-prix' && <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Vide = selon les paramètres</span>}</label>}
+              {kind === 'factures' && (
+                <label className="fld">Mode de paiement
+                  <select className="inp" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                    <option value="">— Non précisé —</option>
+                    {Object.entries(PAY_METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                  <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Imprimé sur la facture. Le paiement reçu s'enregistre ensuite.</span>
+                </label>
+              )}
               <label className="fld">{purchase ? 'Réf. fournisseur (n° de devis, facture…)' : 'Réf. client (n° de BC)'}<input className="inp" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} placeholder={purchase ? 'Ex. FV-2026-118' : 'Ex. 3700017974'} /></label>
               {withProjects && projects.length > 0 && (
                 <label className="fld">Projet

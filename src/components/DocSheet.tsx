@@ -16,11 +16,17 @@ export type Company = {
 export const logoStyle = (pct = 100) => ({ maxHeight: Math.round(112 * pct / 100), maxWidth: Math.round(330 * pct / 100) });
 
 export type Party = { id: string; name: string; ice: string | null; city: string | null; address: string | null; email: string | null; phone: string | null; contact: string | null };
+/** Modes de paiement à imprimer : ceux des paiements reçus, sinon le mode prévu sur la facture. */
+export const payModes = (doc: FullDoc) => {
+  const used = doc.payments.length ? doc.payments.map((p) => p.method) : doc.payMethod ? [doc.payMethod] : [];
+  return [...new Set(used)].map((m) => PAY_METHODS[m] ?? m).join(', ');
+};
+
 export type FullDoc = {
   id: string; type: string; number: string; status: string; displayStatus: string; date: string; dueDate: string | null; subject: string | null; notes: string | null;
   client: Party | null; supplier: Party | null; clientId: string | null; supplierId: string | null;
   totalHT: number; totalTVA: number; totalTTC: number; paidAmount: number; stockApplied: boolean; warehouse: { id: string; name: string } | null;
-  reference: string | null; createdBy: string | null; project?: { id: string; code: string; name: string } | null;
+  reference: string | null; payMethod?: string | null; createdBy: string | null; project?: { id: string; code: string; name: string } | null;
   lines: { id: string; productId: string | null; designation: string; qty: number; unitPrice: number; discount: number; tvaRate: number; totalHT: number; ref: string | null; unit: string | null }[];
   payments: { id: string; date: string; amount: number; method: string; reference: string | null; note: string | null }[];
   source: { id: string; type: string; number: string } | null;
@@ -97,6 +103,7 @@ function DocSheetClassic({ doc, co }: { doc: FullDoc; co: Company }) {
     [doc.source ? (doc.source.type === 'BL' ? 'BL N°' : `${TYPE_LABEL[doc.source.type]} N°`) : '', doc.source?.number],
     [SUP.includes(doc.type) ? 'Réf. fournisseur' : 'Numéro BC', doc.reference],
     [doc.type === 'DEVIS' ? 'Valable jusqu’au' : doc.type === 'DP' ? 'Réponse avant le' : 'Échéance', doc.dueDate && doc.type !== 'AVOIR' ? fdate(doc.dueDate) : null],
+    ['Mode de paiement', doc.type === 'FACTURE' ? payModes(doc) : null],
     ['Dépôt', doc.warehouse?.name],
     ['Objet', doc.subject],
   ];

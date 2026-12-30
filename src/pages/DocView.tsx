@@ -107,7 +107,7 @@ export default function DocView() {
       if (doc.status !== 'FACTURE') actions.push({ label: 'Supprimer', icon: 'trash', run: remove, danger: true });
     }
     if (doc.type === 'FACTURE' && doc.status !== 'ANNULEE') {
-      if (rest > 0) actions.push({ label: 'Enregistrer un paiement', icon: 'cash', run: () => setPay({ amount: fromCents(rest), method: 'VIREMENT', date: todayISO(), reference: '' }), primary: true });
+      if (rest > 0) actions.push({ label: 'Enregistrer un paiement', icon: 'cash', run: () => setPay({ amount: fromCents(rest), method: doc.payMethod ?? 'VIREMENT', date: todayISO(), reference: '' }), primary: true });
       if (doc.paidAmount === 0) actions.push({ label: 'Modifier', icon: 'edit', run: () => nav(`/factures/${doc.id}/modifier`) });
       if (doc.paidAmount === 0) actions.push({ label: 'Annuler par avoir', icon: 'undo', run: cancel, danger: true });
     }

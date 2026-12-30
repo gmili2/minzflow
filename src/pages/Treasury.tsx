@@ -16,9 +16,10 @@ export default function Treasury({ fixed }: { fixed?: 'caisse' }) {
   const [account, setAccount] = useState<'tout' | 'caisse' | 'banque'>(fixed ?? 'tout');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [modal, setModal] = useState<{ label: string; type: 'IN' | 'OUT'; amount: string; date: string; method: string } | null>(null);
+  const [modal, setModal] = useState<{ label: string; type: 'IN' | 'OUT'; amount: string; date: string; method: string; clientId: string } | null>(null);
   const [err, setErr] = useState('');
   const { data, error, loading, reload } = useData(() => api<T>('/treasury?' + new URLSearchParams({ account, ...(from && { from }), ...(to && { to }) })), [account, from, to]);
+  const clients = useData(() => (can('caisse', 'write') && can('clients') ? api<{ id: string; name: string; city: string | null }[]>('/clients') : Promise.resolve([])), []);
   const { slice, bar } = usePager(data?.rows ?? [], 15);
   const write = can('caisse', 'write');
   const pr = presets();
@@ -29,7 +30,7 @@ export default function Treasury({ fixed }: { fixed?: 'caisse' }) {
     if (!modal) return;
     const amount = toCents(modal.amount);
     if (!(amount > 0)) return setErr('Montant invalide');
-    try { await post('/cash', { ...modal, amount }); setModal(null); notify('Opération enregistrée'); reload(); } catch (e) { setErr((e as Error).message); }
+    try { await post('/cash', { ...modal, amount, clientId: modal.clientId || null }); setModal(null); notify(fixed && modal.method !== 'ESPECES' ? 'Opération enregistrée : visible dans Trésorerie → Banque' : 'Opération enregistrée'); reload(); } catch (e) { setErr((e as Error).message); }
   };
   const open = (r: Row) => {
     if (r.source === 'paiement' && r.docId) nav('/factures/' + r.docId);
@@ -44,7 +45,7 @@ export default function Treasury({ fixed }: { fixed?: 'caisse' }) {
           ['Date', 'Libellé', 'Référence', 'Mode', 'Entrée', 'Sortie', 'Solde'],
           ...(data?.rows ?? []).map((r) => [fdate(r.date), r.label, r.ref, PAY_METHODS[r.method], r.type === 'IN' ? csvMoney(r.amount) : '', r.type === 'OUT' ? csvMoney(r.amount) : '', csvMoney(r.balance)]),
         ])}><Icon name="download" size={18} />Exporter</button>
-        {write && <button className="btn btn-green" onClick={() => { setErr(''); setModal({ label: '', type: 'IN', amount: '', date: todayISO(), method: 'ESPECES' }); }}><Icon name="plus" size={18} />{fixed ? 'Opération de caisse' : 'Nouvelle opération'}</button>}
+        {write && <button className="btn btn-green" onClick={() => { setErr(''); setModal({ label: '', type: 'IN', amount: '', date: todayISO(), method: 'ESPECES', clientId: '' }); }}><Icon name="plus" size={18} />{fixed ? 'Opération de caisse' : 'Nouvelle opération'}</button>}
       </PageHead>
       {data && (
         <div className="stats">
@@ -88,7 +89,14 @@ export default function Treasury({ fixed }: { fixed?: 'caisse' }) {
             <label className="fld full">Libellé *<input className="inp" autoFocus value={modal.label} onChange={(e) => setModal({ ...modal, label: e.target.value })} placeholder="Ex. Apport en caisse, retrait banque…" /></label>
             <label className="fld">Montant (DH) *<input className="inp" inputMode="decimal" value={modal.amount} onChange={(e) => setModal({ ...modal, amount: e.target.value })} /></label>
             <label className="fld">Date<input className="inp" type="date" value={modal.date} onChange={(e) => setModal({ ...modal, date: e.target.value })} /></label>
-            {!fixed && <label className="fld full">Mode<select className="inp" value={modal.method} onChange={(e) => setModal({ ...modal, method: e.target.value })}>{Object.entries(PAY_METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
+            <label className="fld full">Client
+              <select className="inp" value={modal.clientId} onChange={(e) => setModal({ ...modal, clientId: e.target.value })}>
+                <option value="">— Aucun —</option>
+                {(clients.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? ` (${c.city})` : ''}</option>)}
+              </select>
+              {clients.error && <span className="neg" style={{ fontSize: 12, fontWeight: 500 }}>Liste des clients indisponible : {clients.error}</span>}
+            </label>
+            <label className="fld full">Mode de paiement<select className="inp" value={modal.method} onChange={(e) => setModal({ ...modal, method: e.target.value })}>{Object.entries(PAY_METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>{fixed && modal.method !== 'ESPECES' && <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>Cette opération ira dans Trésorerie → Banque : la caisse ne compte que les espèces.</span>}</label>
           </div>
           <p className="muted" style={{ fontSize: 12.5 }}>Les paiements de factures, règlements fournisseurs et dépenses apparaissent automatiquement : ne les ressaisissez pas ici.</p>
         </Modal>
