@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { statusOf } from './format';
 
 export const ICONS: Record<string, string> = {
@@ -78,14 +79,16 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // Rendue hors de .app (masquée à l'impression), mais dans .theme pour garder les couleurs : la fenêtre reste imprimable.
+  return createPortal(
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-h"><h3>{title}</h3><button className="icon-btn" onClick={onClose} aria-label="Fermer"><Icon name="x" /></button></div>
         {children}
         {footer && <div className="modal-f">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.querySelector('.theme') ?? document.body,
   );
 }
 

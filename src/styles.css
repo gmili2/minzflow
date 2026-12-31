@@ -197,6 +197,10 @@ input,select{font-family:inherit}
   .app,.toast,.no-print{display:none !important}
   .overlay{position:static;background:none;padding:0;display:block;overflow:visible}
   .modal{box-shadow:none;max-width:none !important;padding:0;background:#fff;border-radius:0}
+  .modal-f,.modal-h .icon-btn{display:none}
+  .theme.dark{--card:#fff;--text:#0F1E33;--text2:#25364D;--muted:#536379;--border:#E4EAF1;--line:#EEF2F6;--soft:#F3F6FA;--pos:#047857;color-scheme:light}
+  .tbl{overflow:visible}
+  .tr{min-width:0;break-inside:avoid}
   .sheet{border:0;border-radius:0}
   .sheet-band,.sheet-tr.h,.sheet-tr4.h,.sheet-grand{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
